@@ -1,0 +1,822 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — TirtaGas UMKM Depot Air Isi Ulang & Pangkalan LPG
+// ===============================================================
+//
+// This security rules file assumes the following multi-tenant depot
+// structures under `depots/{depotId}`:
+//
+// 1. Collection: depots
+//    Document ID: {depotId} (1..128 chars)
+//    Fields:
+//      - depotName: string (required, 1..100 chars)
+//      - depotPhone: string (required, 1..30 chars)
+//      - ownerUid: string (required, 1..128 chars, immutable, == request.auth.uid on create)
+//      - staffUids: list<string> (optional, <= 20 UIDs, each 1..128 chars)
+//      - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//      - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// 2. Document: depots/{depotId}/config/settings
+//    Document ID: settings (fixed singleton)
+//    Fields:
+//      - pinHash: string (required, 1..256 chars)
+//      - pinSalt: string (required, 1..128 chars)
+//      - ownerUid: string (required, 1..128 chars, immutable, == depot.ownerUid)
+//      - pinIterations: int (optional, 1000..1000000)
+//      - pinAlgo: string (optional, 1..50 chars)
+//      - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//      - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// 3. Collection: depots/{depotId}/members
+//    Document ID: {uid} (1..128 chars)
+//    Fields:
+//      - role: string (required, 'ADMIN' | 'KURIR')
+//      - active: bool (required)
+//      - uid: string (optional, immutable, == {uid})
+//      - name: string (optional, 1..100 chars)
+//      - phone: string (optional, 1..30 chars)
+//      - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//      - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// 4. Collection: depots/{depotId}/products
+//    Document ID: {productCode} ('GALON_19L' | 'LPG_3KG' | 'LPG_5_5KG' | 'LPG_12KG')
+//    Fields:
+//      - code: string (required, immutable, == {productCode})
+//      - name: string (required, 1..100 chars)
+//      - refillPriceIdr: int (required, > 0, <= 100000000)
+//      - bundlePriceIdr: int (required, > 0, <= 100000000)
+//      - emptyDepositIdr: int (required, >= 0, <= 100000000)
+//      - fullInStore: int (required, >= 0, <= 1000000)
+//      - emptyInStore: int (required, >= 0, <= 1000000)
+//      - minFullAlert: int (required, >= 0, <= 1000000)
+//      - totalOwnedAssets: int (required, >= 0, <= 10000000)
+//      - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//      - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// 5. Collection: depots/{depotId}/customers
+//    Document ID: {customerId} (1..128 chars)
+//    Fields:
+//      - name: string (required, 1..100 chars)
+//      - phone: string (required, 1..30 chars)
+//      - kind: string (required, 'WARUNG' | 'RUMAH_TANGGA')
+//      - creditLimitIdr: int (required, >= 0, <= 1000000000; immutable for KURIR, 0 on KURIR create)
+//      - debtIdr: int (required, >= 0, <= 1000000000)
+//      - loanedContainers: map<productCode, int >= 0 <= 100000> (required)
+//      - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//      - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// 6. Collection: depots/{depotId}/manifests
+//    Document ID: {manifestId} (1..128 chars)
+//    Fields:
+//      - manifestCode: string (required, 1..40 chars, immutable)
+//      - courierUid: string (required, 1..128 chars, immutable for KURIR / after DRAFT_MUAT)
+//      - courierName: string (required, 1..100 chars, immutable for KURIR / after DRAFT_MUAT)
+//      - status: string (required, 'DRAFT_MUAT' | 'DI_JALAN' | 'SETOR_REKON' | 'TUTUP_SHIFT' | 'DIBATALKAN')
+//        Transitions:
+//          DRAFT_MUAT  -> DRAFT_MUAT | DI_JALAN | DIBATALKAN (ADMIN only for cancel)
+//          DI_JALAN    -> DI_JALAN | SETOR_REKON | DIBATALKAN (ADMIN only for cancel)
+//          SETOR_REKON -> SETOR_REKON | TUTUP_SHIFT | DIBATALKAN (ADMIN only for close/cancel)
+//          TUTUP_SHIFT -> IMMUTABLE (no updates allowed)
+//          DIBATALKAN  -> IMMUTABLE (no updates allowed)
+//      - loadedQty: map<productCode, int >= 0 <= 100000> (required, immutable for KURIR / after DRAFT_MUAT)
+//      - remainingFullQty: map<productCode, int >= 0 <= 100000> (required)
+//      - collectedEmptyQty: map<productCode, int >= 0 <= 100000> (required)
+//      - reportedCashIdr: int (required, >= 0, <= 1000000000)
+//      - reportedQrisIdr: int (required, >= 0, <= 1000000000)
+//      - reportedTransferIdr: int (required, >= 0, <= 1000000000)
+//      - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//      - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// 7. Collection: depots/{depotId}/manifests/{manifestId}/deliveries (Append-only)
+//    Document ID: {deliveryId} (1..128 chars)
+//    Fields:
+//      - manifestId: string (required, == {manifestId})
+//      - customerId: string (required, 1..128 chars)
+//      - productCode: string (required, 'GALON_19L' | 'LPG_3KG' | 'LPG_5_5KG' | 'LPG_12KG')
+//      - saleMode: string (required, 'REFILL_TUKAR' | 'PINJAM_WADAH' | 'BELI_PERDANA')
+//      - qty: int (required, > 0, <= 10000)
+//      - emptyReturnedQty: int (required, >= 0, <= 10000)
+//      - totalIdr: int (required, > 0, <= 1000000000)
+//      - paidIdr: int (required, >= 0, <= 1000000000)
+//      - debtAddedIdr: int (required, >= 0, <= 1000000000; paidIdr + debtAddedIdr == totalIdr)
+//      - paymentMethod: string (required, 'TUNAI' | 'QRIS' | 'TRANSFER' | 'PIUTANG')
+//      - createdAt: timestamp | ISO-8601 string (optional)
+//
+// 8. Collection: depots/{depotId}/wal_events (Immutable Append-only)
+//    Document ID: {seq} (1..128 chars)
+//    Fields:
+//      - seq: int (required, > 0, <= 1000000000)
+//      - eventId: string (required, 1..128 chars)
+//      - eventType: string (required, 1..64 chars)
+//      - actorRole: string (required, 'ADMIN' | 'KURIR'; 'ADMIN' requires ADMIN caller)
+//      - actorUid: string (required, == request.auth.uid)
+//      - prevHash: string (required, 0..128 chars)
+//      - hash: string (required, 1..128 chars)
+//      - occurredAt: timestamp | ISO-8601 string (required)
+//      - payloadJson: string (optional, <= 16384 chars)
+//      - manifestId: string (optional, 1..128 chars)
+//      - deviceId: string (optional, 1..128 chars)
+//
+// 9. Collection: depots/{depotId}/sync_outbox
+//    Document ID: {seq} (1..128 chars)
+//    Fields:
+//      - seq: int (optional, > 0, <= 1000000000)
+//      - eventId: string (optional, 1..128 chars)
+//      - eventType: string (optional, 1..64 chars)
+//      - actorUid: string (optional, == request.auth.uid on create)
+//      - status: string (optional, 'PENDING' | 'IN_FLIGHT' | 'SYNCED' | 'ACKED' | 'FAILED')
+//      - acked: bool (optional)
+//      - ackedAt: timestamp | ISO-8601 string (optional)
+//      - ackedByUid: string (optional, == request.auth.uid when updated)
+//      - payloadJson: string (optional, <= 16384 chars)
+//      - retryCount: int (optional, >= 0, <= 1000)
+//      - attempts: int (optional, >= 0, <= 1000)
+//      - lastError: string (optional, <= 500 chars)
+//      - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//      - updatedAt: timestamp | ISO-8601 string (optional)
+//      - occurredAt: timestamp | ISO-8601 string (optional, immutable)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return field in request.resource.data &&
+             isBoundedString(request.resource.data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             isBoundedString(request.resource.data[field], minLen, maxLen);
+    }
+
+    function isPositive(field) {
+      return field in request.resource.data &&
+             request.resource.data[field] is number &&
+             request.resource.data[field] > 0;
+    }
+
+    function isBoundedInt(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() <= 64 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isTimestampOrDateString(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    function isOptionalTimestampOrDateString(data, field) {
+      return !(field in data) || isTimestampOrDateString(data[field]);
+    }
+
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    function isValidUid(uid) {
+      return isBoundedString(uid, 1, 128);
+    }
+
+    function isValidUidList20(arr) {
+      return arr is list &&
+             arr.size() <= 20 &&
+             (arr.size() <= 0 || isValidUid(arr[0])) &&
+             (arr.size() <= 1 || isValidUid(arr[1])) &&
+             (arr.size() <= 2 || isValidUid(arr[2])) &&
+             (arr.size() <= 3 || isValidUid(arr[3])) &&
+             (arr.size() <= 4 || isValidUid(arr[4])) &&
+             (arr.size() <= 5 || isValidUid(arr[5])) &&
+             (arr.size() <= 6 || isValidUid(arr[6])) &&
+             (arr.size() <= 7 || isValidUid(arr[7])) &&
+             (arr.size() <= 8 || isValidUid(arr[8])) &&
+             (arr.size() <= 9 || isValidUid(arr[9])) &&
+             (arr.size() <= 10 || isValidUid(arr[10])) &&
+             (arr.size() <= 11 || isValidUid(arr[11])) &&
+             (arr.size() <= 12 || isValidUid(arr[12])) &&
+             (arr.size() <= 13 || isValidUid(arr[13])) &&
+             (arr.size() <= 14 || isValidUid(arr[14])) &&
+             (arr.size() <= 15 || isValidUid(arr[15])) &&
+             (arr.size() <= 16 || isValidUid(arr[16])) &&
+             (arr.size() <= 17 || isValidUid(arr[17])) &&
+             (arr.size() <= 18 || isValidUid(arr[18])) &&
+             (arr.size() <= 19 || isValidUid(arr[19]));
+    }
+
+    function isValidProductCode(code) {
+      return code is string &&
+             code in ['GALON_19L', 'LPG_3KG', 'LPG_5_5KG', 'LPG_12KG'];
+    }
+
+    function isValidQtyMapEntry(m, key) {
+      return !(key in m) || isBoundedInt(m[key], 0, 100000);
+    }
+
+    function isValidContainerQtyMap(m) {
+      return m is map &&
+             m.keys().hasOnly(['GALON_19L', 'LPG_3KG', 'LPG_5_5KG', 'LPG_12KG']) &&
+             isValidQtyMapEntry(m, 'GALON_19L') &&
+             isValidQtyMapEntry(m, 'LPG_3KG') &&
+             isValidQtyMapEntry(m, 'LPG_5_5KG') &&
+             isValidQtyMapEntry(m, 'LPG_12KG');
+    }
+
+    function isZeroQtyMapEntry(m, key) {
+      return !(key in m) || (m[key] is int && m[key] == 0);
+    }
+
+    function isEmptyContainerQtyMap(m) {
+      return isValidContainerQtyMap(m) &&
+             isZeroQtyMapEntry(m, 'GALON_19L') &&
+             isZeroQtyMapEntry(m, 'LPG_3KG') &&
+             isZeroQtyMapEntry(m, 'LPG_5_5KG') &&
+             isZeroQtyMapEntry(m, 'LPG_12KG');
+    }
+
+    // ===============================================================
+    // Depot Authority & Multi-Tenant RBAC Helpers
+    // ===============================================================
+
+    function depotPath(depotId) {
+      return /databases/$(database)/documents/depots/$(depotId);
+    }
+
+    function depotExists(depotId) {
+      return exists(depotPath(depotId));
+    }
+
+    function getDepot(depotId) {
+      return get(depotPath(depotId));
+    }
+
+    function memberPath(depotId, uid) {
+      return /databases/$(database)/documents/depots/$(depotId)/members/$(uid);
+    }
+
+    function memberExists(depotId, uid) {
+      return exists(memberPath(depotId, uid));
+    }
+
+    function getMember(depotId, uid) {
+      return get(memberPath(depotId, uid));
+    }
+
+    function manifestPath(depotId, manifestId) {
+      return /databases/$(database)/documents/depots/$(depotId)/manifests/$(manifestId);
+    }
+
+    function isDepotOwner(depotId) {
+      return isAuthenticated() &&
+             depotExists(depotId) &&
+             getDepot(depotId).data.ownerUid == request.auth.uid;
+    }
+
+    function isActiveMemberDoc(depotId) {
+      return isAuthenticated() &&
+             depotExists(depotId) &&
+             memberExists(depotId, request.auth.uid) &&
+             getMember(depotId, request.auth.uid).data.active == true &&
+             getMember(depotId, request.auth.uid).data.role in ['ADMIN', 'KURIR'];
+    }
+
+    function isDeactivatedMember(depotId) {
+      return isAuthenticated() &&
+             memberExists(depotId, request.auth.uid) &&
+             getMember(depotId, request.auth.uid).data.active != true;
+    }
+
+    function isStaffListed(depotId) {
+      return isAuthenticated() &&
+             depotExists(depotId) &&
+             'staffUids' in getDepot(depotId).data &&
+             getDepot(depotId).data.staffUids is list &&
+             request.auth.uid in getDepot(depotId).data.staffUids;
+    }
+
+    function isDepotAdmin(depotId) {
+      return isDepotOwner(depotId) ||
+             (isActiveMemberDoc(depotId) &&
+              getMember(depotId, request.auth.uid).data.role == 'ADMIN');
+    }
+
+    function isDepotCourier(depotId) {
+      return isAuthenticated() &&
+             depotExists(depotId) &&
+             (
+               (memberExists(depotId, request.auth.uid) &&
+                getMember(depotId, request.auth.uid).data.active == true &&
+                getMember(depotId, request.auth.uid).data.role == 'KURIR') ||
+               (!memberExists(depotId, request.auth.uid) && isStaffListed(depotId))
+             );
+    }
+
+    function isDepotMember(depotId) {
+      return isDepotAdmin(depotId) || isDepotCourier(depotId);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidDepot(data) {
+      return hasRequiredFields(['depotName', 'depotPhone', 'ownerUid']) &&
+             hasOnlyAllowedFields(['depotName', 'depotPhone', 'ownerUid', 'staffUids', 'createdAt', 'updatedAt']) &&
+             isBoundedString(data.depotName, 1, 100) &&
+             isBoundedString(data.depotPhone, 1, 30) &&
+             isValidUid(data.ownerUid) &&
+             (!('staffUids' in data) || isValidUidList20(data.staffUids)) &&
+             isOptionalTimestampOrDateString(data, 'createdAt') &&
+             isOptionalTimestampOrDateString(data, 'updatedAt');
+    }
+
+    function isValidDepotSettings(data, depotId) {
+      return depotExists(depotId) &&
+             hasRequiredFields(['pinHash', 'pinSalt', 'ownerUid']) &&
+             hasOnlyAllowedFields(['pinHash', 'pinSalt', 'ownerUid', 'pinIterations', 'pinAlgo', 'createdAt', 'updatedAt']) &&
+             isBoundedString(data.pinHash, 1, 256) &&
+             isBoundedString(data.pinSalt, 1, 128) &&
+             isValidUid(data.ownerUid) &&
+             data.ownerUid == getDepot(depotId).data.ownerUid &&
+             (!('pinIterations' in data) || isBoundedInt(data.pinIterations, 1000, 1000000)) &&
+             (!('pinAlgo' in data) || isBoundedString(data.pinAlgo, 1, 50)) &&
+             isOptionalTimestampOrDateString(data, 'createdAt') &&
+             isOptionalTimestampOrDateString(data, 'updatedAt');
+    }
+
+    function isValidMember(data, uid) {
+      return hasRequiredFields(['role', 'active']) &&
+             hasOnlyAllowedFields(['role', 'active', 'uid', 'name', 'phone', 'createdAt', 'updatedAt']) &&
+             data.role is string &&
+             data.role in ['ADMIN', 'KURIR'] &&
+             data.active is bool &&
+             (!('uid' in data) || (isValidUid(data.uid) && data.uid == uid)) &&
+             (!('name' in data) || isBoundedString(data.name, 1, 100)) &&
+             (!('phone' in data) || isBoundedString(data.phone, 1, 30)) &&
+             isOptionalTimestampOrDateString(data, 'createdAt') &&
+             isOptionalTimestampOrDateString(data, 'updatedAt');
+    }
+
+    function isValidProduct(data, productCode) {
+      return isValidProductCode(productCode) &&
+             hasRequiredFields([
+               'code', 'name', 'refillPriceIdr', 'bundlePriceIdr',
+               'emptyDepositIdr', 'fullInStore', 'emptyInStore',
+               'minFullAlert', 'totalOwnedAssets'
+             ]) &&
+             hasOnlyAllowedFields([
+               'code', 'name', 'refillPriceIdr', 'bundlePriceIdr',
+               'emptyDepositIdr', 'fullInStore', 'emptyInStore',
+               'minFullAlert', 'totalOwnedAssets', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidProductCode(data.code) &&
+             data.code == productCode &&
+             isBoundedString(data.name, 1, 100) &&
+             isBoundedInt(data.refillPriceIdr, 1, 100000000) &&
+             isBoundedInt(data.bundlePriceIdr, 1, 100000000) &&
+             isBoundedInt(data.emptyDepositIdr, 0, 100000000) &&
+             isBoundedInt(data.fullInStore, 0, 1000000) &&
+             isBoundedInt(data.emptyInStore, 0, 1000000) &&
+             isBoundedInt(data.minFullAlert, 0, 1000000) &&
+             isBoundedInt(data.totalOwnedAssets, 0, 10000000) &&
+             isOptionalTimestampOrDateString(data, 'createdAt') &&
+             isOptionalTimestampOrDateString(data, 'updatedAt');
+    }
+
+    function isValidCustomer(data) {
+      return hasRequiredFields([
+               'name', 'phone', 'kind', 'creditLimitIdr',
+               'debtIdr', 'loanedContainers'
+             ]) &&
+             hasOnlyAllowedFields([
+               'name', 'phone', 'kind', 'creditLimitIdr',
+               'debtIdr', 'loanedContainers', 'createdAt', 'updatedAt'
+             ]) &&
+             isBoundedString(data.name, 1, 100) &&
+             isBoundedString(data.phone, 1, 30) &&
+             data.kind is string &&
+             data.kind in ['WARUNG', 'RUMAH_TANGGA'] &&
+             isBoundedInt(data.creditLimitIdr, 0, 1000000000) &&
+             isBoundedInt(data.debtIdr, 0, 1000000000) &&
+             isValidContainerQtyMap(data.loanedContainers) &&
+             isOptionalTimestampOrDateString(data, 'createdAt') &&
+             isOptionalTimestampOrDateString(data, 'updatedAt');
+    }
+
+    function isValidManifest(data) {
+      return hasRequiredFields([
+               'manifestCode', 'courierUid', 'courierName', 'status',
+               'loadedQty', 'remainingFullQty', 'collectedEmptyQty',
+               'reportedCashIdr', 'reportedQrisIdr', 'reportedTransferIdr'
+             ]) &&
+             hasOnlyAllowedFields([
+               'manifestCode', 'courierUid', 'courierName', 'status',
+               'loadedQty', 'remainingFullQty', 'collectedEmptyQty',
+               'reportedCashIdr', 'reportedQrisIdr', 'reportedTransferIdr',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isBoundedString(data.manifestCode, 1, 40) &&
+             isValidUid(data.courierUid) &&
+             isBoundedString(data.courierName, 1, 100) &&
+             data.status is string &&
+             data.status in ['DRAFT_MUAT', 'DI_JALAN', 'SETOR_REKON', 'TUTUP_SHIFT', 'DIBATALKAN'] &&
+             isValidContainerQtyMap(data.loadedQty) &&
+             isValidContainerQtyMap(data.remainingFullQty) &&
+             isValidContainerQtyMap(data.collectedEmptyQty) &&
+             isBoundedInt(data.reportedCashIdr, 0, 1000000000) &&
+             isBoundedInt(data.reportedQrisIdr, 0, 1000000000) &&
+             isBoundedInt(data.reportedTransferIdr, 0, 1000000000) &&
+             isOptionalTimestampOrDateString(data, 'createdAt') &&
+             isOptionalTimestampOrDateString(data, 'updatedAt');
+    }
+
+    function isValidManifestTransition(prevStatus, nextStatus, isAdminCaller) {
+      return !(prevStatus in ['TUTUP_SHIFT', 'DIBATALKAN']) &&
+             (
+               (prevStatus == 'DRAFT_MUAT' && (
+                 nextStatus in ['DRAFT_MUAT', 'DI_JALAN'] ||
+                 (nextStatus == 'DIBATALKAN' && isAdminCaller)
+               )) ||
+               (prevStatus == 'DI_JALAN' && (
+                 nextStatus in ['DI_JALAN', 'SETOR_REKON'] ||
+                 (nextStatus == 'DIBATALKAN' && isAdminCaller)
+               )) ||
+               (prevStatus == 'SETOR_REKON' && (
+                 nextStatus == 'SETOR_REKON' ||
+                 (nextStatus in ['TUTUP_SHIFT', 'DIBATALKAN'] && isAdminCaller)
+               ))
+             );
+    }
+
+    function isValidDelivery(data, manifestId) {
+      return hasRequiredFields([
+               'manifestId', 'customerId', 'productCode', 'saleMode',
+               'qty', 'emptyReturnedQty', 'totalIdr', 'paidIdr',
+               'debtAddedIdr', 'paymentMethod'
+             ]) &&
+             hasOnlyAllowedFields([
+               'manifestId', 'customerId', 'productCode', 'saleMode',
+               'qty', 'emptyReturnedQty', 'totalIdr', 'paidIdr',
+               'debtAddedIdr', 'paymentMethod', 'createdAt'
+             ]) &&
+             isBoundedString(data.manifestId, 1, 128) &&
+             data.manifestId == manifestId &&
+             isBoundedString(data.customerId, 1, 128) &&
+             isValidProductCode(data.productCode) &&
+             data.saleMode is string &&
+             data.saleMode in ['REFILL_TUKAR', 'PINJAM_WADAH', 'BELI_PERDANA'] &&
+             isBoundedInt(data.qty, 1, 10000) &&
+             isBoundedInt(data.emptyReturnedQty, 0, 10000) &&
+             isBoundedInt(data.totalIdr, 1, 1000000000) &&
+             isBoundedInt(data.paidIdr, 0, 1000000000) &&
+             isBoundedInt(data.debtAddedIdr, 0, 1000000000) &&
+             data.paidIdr + data.debtAddedIdr == data.totalIdr &&
+             data.paymentMethod is string &&
+             data.paymentMethod in ['TUNAI', 'QRIS', 'TRANSFER', 'PIUTANG'] &&
+             isOptionalTimestampOrDateString(data, 'createdAt');
+    }
+
+    function isActiveManifestWritableForDelivery(depotId, manifestId) {
+      let mPath = manifestPath(depotId, manifestId);
+      return isDepotMember(depotId) &&
+             exists(mPath) &&
+             get(mPath).data.status == 'DI_JALAN' &&
+             (
+               isDepotAdmin(depotId) ||
+               (isDepotCourier(depotId) && get(mPath).data.courierUid == request.auth.uid)
+             );
+    }
+
+    function isValidWalEvent(data, depotId) {
+      return hasRequiredFields([
+               'seq', 'eventId', 'eventType', 'actorRole',
+               'actorUid', 'prevHash', 'hash', 'occurredAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'seq', 'eventId', 'eventType', 'actorRole',
+               'actorUid', 'prevHash', 'hash', 'occurredAt',
+               'payloadJson', 'manifestId', 'deviceId'
+             ]) &&
+             isBoundedInt(data.seq, 1, 1000000000) &&
+             isBoundedString(data.eventId, 1, 128) &&
+             isBoundedString(data.eventType, 1, 64) &&
+             data.actorRole is string &&
+             data.actorRole in ['ADMIN', 'KURIR'] &&
+             (data.actorRole != 'ADMIN' || isDepotAdmin(depotId)) &&
+             isValidUid(data.actorUid) &&
+             data.actorUid == request.auth.uid &&
+             isBoundedString(data.prevHash, 0, 128) &&
+             isBoundedString(data.hash, 1, 128) &&
+             isTimestampOrDateString(data.occurredAt) &&
+             (!('payloadJson' in data) || isBoundedString(data.payloadJson, 0, 16384)) &&
+             (!('manifestId' in data) || isBoundedString(data.manifestId, 1, 128)) &&
+             (!('deviceId' in data) || isBoundedString(data.deviceId, 1, 128));
+    }
+
+    function isValidSyncOutbox(data) {
+      return data.keys().size() >= 1 &&
+             hasOnlyAllowedFields([
+               'seq', 'eventId', 'eventType', 'actorUid',
+               'status', 'acked', 'ackedAt', 'ackedByUid',
+               'payloadJson', 'retryCount', 'attempts', 'lastError',
+               'createdAt', 'updatedAt', 'occurredAt'
+             ]) &&
+             (!('seq' in data) || isBoundedInt(data.seq, 1, 1000000000)) &&
+             (!('eventId' in data) || isBoundedString(data.eventId, 1, 128)) &&
+             (!('eventType' in data) || isBoundedString(data.eventType, 1, 64)) &&
+             (!('actorUid' in data) || isValidUid(data.actorUid)) &&
+             (!('status' in data) || (data.status is string && data.status in ['PENDING', 'IN_FLIGHT', 'SYNCED', 'ACKED', 'FAILED'])) &&
+             (!('acked' in data) || data.acked is bool) &&
+             isOptionalTimestampOrDateString(data, 'ackedAt') &&
+             (!('ackedByUid' in data) || isValidUid(data.ackedByUid)) &&
+             (!('payloadJson' in data) || isBoundedString(data.payloadJson, 0, 16384)) &&
+             (!('retryCount' in data) || isBoundedInt(data.retryCount, 0, 1000)) &&
+             (!('attempts' in data) || isBoundedInt(data.attempts, 0, 1000)) &&
+             (!('lastError' in data) || isBoundedString(data.lastError, 0, 500)) &&
+             isOptionalTimestampOrDateString(data, 'createdAt') &&
+             isOptionalTimestampOrDateString(data, 'updatedAt') &&
+             isOptionalTimestampOrDateString(data, 'occurredAt');
+    }
+
+    function isValidSyncOutboxAckUpdate(newData, oldData) {
+      return newData.diff(oldData).affectedKeys().hasOnly([
+               'status', 'acked', 'ackedAt', 'ackedByUid',
+               'retryCount', 'attempts', 'lastError', 'updatedAt'
+             ]) &&
+             (!('acked' in oldData) || oldData.acked != true || ('acked' in newData && newData.acked == true)) &&
+             (!('status' in oldData) || !(oldData.status in ['SYNCED', 'ACKED']) || ('status' in newData && newData.status in ['SYNCED', 'ACKED'])) &&
+             (!newData.diff(oldData).affectedKeys().hasAny(['ackedByUid']) || ('ackedByUid' in newData && newData.ackedByUid == request.auth.uid));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /depots/{depotId} {
+      allow get: if isAuthenticated() &&
+                    isBoundedString(depotId, 1, 128) &&
+                    (
+                      resource.data.ownerUid == request.auth.uid ||
+                      isActiveMemberDoc(depotId) ||
+                      (
+                        'staffUids' in resource.data &&
+                        resource.data.staffUids is list &&
+                        request.auth.uid in resource.data.staffUids &&
+                        !isDeactivatedMember(depotId)
+                      )
+                    );
+
+      allow list: if isAuthenticated() &&
+                     (
+                       resource.data.ownerUid == request.auth.uid ||
+                       request.auth.uid in resource.data.staffUids
+                     );
+
+      allow create: if isAuthenticated() &&
+                       isBoundedString(depotId, 1, 128) &&
+                       isValidDepot(request.resource.data) &&
+                       request.resource.data.ownerUid == request.auth.uid;
+
+      allow update: if isDepotAdmin(depotId) &&
+                       isValidDepot(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['ownerUid', 'createdAt']);
+
+      allow delete: if isDepotOwner(depotId);
+
+      // -------------------------------------------------------------
+      // Sensitive Depot Config (Owner / ADMIN only; never KURIR)
+      // -------------------------------------------------------------
+      match /config/settings {
+        allow read: if isDepotAdmin(depotId);
+
+        allow create: if isDepotAdmin(depotId) &&
+                         isValidDepotSettings(request.resource.data, depotId);
+
+        allow update: if isDepotAdmin(depotId) &&
+                         isValidDepotSettings(request.resource.data, depotId) &&
+                         areImmutableFieldsUnchanged(['ownerUid', 'createdAt']);
+
+        allow delete: if false;
+      }
+
+      // -------------------------------------------------------------
+      // Depot Membership & RBAC Roles
+      // -------------------------------------------------------------
+      match /members/{uid} {
+        allow read: if isAuthenticated() &&
+                       depotExists(depotId) &&
+                       (request.auth.uid == uid || isDepotAdmin(depotId));
+
+        allow create: if isDepotAdmin(depotId) &&
+                         isBoundedString(uid, 1, 128) &&
+                         isValidMember(request.resource.data, uid) &&
+                         (
+                           uid != getDepot(depotId).data.ownerUid ||
+                           (isDepotOwner(depotId) &&
+                            request.resource.data.role == 'ADMIN' &&
+                            request.resource.data.active == true)
+                         );
+
+        allow update: if isDepotAdmin(depotId) &&
+                         isBoundedString(uid, 1, 128) &&
+                         isValidMember(request.resource.data, uid) &&
+                         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                         (
+                           uid != getDepot(depotId).data.ownerUid ||
+                           (isDepotOwner(depotId) &&
+                            request.resource.data.role == 'ADMIN' &&
+                            request.resource.data.active == true)
+                         );
+
+        allow delete: if isDepotAdmin(depotId) &&
+                         uid != getDepot(depotId).data.ownerUid;
+      }
+
+      // -------------------------------------------------------------
+      // Container Products & Inventory (Read: members, Write: ADMIN only)
+      // -------------------------------------------------------------
+      match /products/{productCode} {
+        allow read: if isDepotMember(depotId);
+
+        allow create: if isDepotAdmin(depotId) &&
+                         isValidProduct(request.resource.data, productCode);
+
+        allow update: if isDepotAdmin(depotId) &&
+                         isValidProduct(request.resource.data, productCode) &&
+                         areImmutableFieldsUnchanged(['code', 'createdAt']);
+
+        allow delete: if isDepotAdmin(depotId);
+      }
+
+      // -------------------------------------------------------------
+      // Customers (KURIR cannot raise creditLimitIdr or delete)
+      // -------------------------------------------------------------
+      match /customers/{customerId} {
+        allow read: if isDepotMember(depotId);
+
+        allow create: if isDepotMember(depotId) &&
+                         isBoundedString(customerId, 1, 128) &&
+                         isValidCustomer(request.resource.data) &&
+                         (
+                           isDepotAdmin(depotId) ||
+                           (
+                             isDepotCourier(depotId) &&
+                             request.resource.data.creditLimitIdr == 0 &&
+                             request.resource.data.debtIdr == 0 &&
+                             isEmptyContainerQtyMap(request.resource.data.loanedContainers)
+                           )
+                         );
+
+        allow update: if isDepotMember(depotId) &&
+                         isValidCustomer(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         (
+                           isDepotAdmin(depotId) ||
+                           (
+                             isDepotCourier(depotId) &&
+                             areImmutableFieldsUnchanged(['creditLimitIdr']) &&
+                             (
+                               request.resource.data.debtIdr <= request.resource.data.creditLimitIdr ||
+                               request.resource.data.debtIdr <= resource.data.debtIdr
+                             )
+                           )
+                         );
+
+        allow delete: if isDepotAdmin(depotId);
+      }
+
+      // -------------------------------------------------------------
+      // Courier Manifests (Immutable once TUTUP_SHIFT or DIBATALKAN)
+      // -------------------------------------------------------------
+      match /manifests/{manifestId} {
+        allow read: if isDepotMember(depotId);
+
+        allow create: if isDepotAdmin(depotId) &&
+                         isBoundedString(manifestId, 1, 128) &&
+                         isValidManifest(request.resource.data) &&
+                         request.resource.data.status in ['DRAFT_MUAT', 'DI_JALAN'];
+
+        allow update: if isDepotMember(depotId) &&
+                         isValidManifest(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['manifestCode', 'createdAt']) &&
+                         (
+                           (
+                             isDepotAdmin(depotId) &&
+                             isValidManifestTransition(resource.data.status, request.resource.data.status, true) &&
+                             (
+                               resource.data.status == 'DRAFT_MUAT' ||
+                               areImmutableFieldsUnchanged(['courierUid', 'courierName', 'loadedQty'])
+                             )
+                           ) ||
+                           (
+                             isDepotCourier(depotId) &&
+                             resource.data.courierUid == request.auth.uid &&
+                             isValidManifestTransition(resource.data.status, request.resource.data.status, false) &&
+                             areImmutableFieldsUnchanged(['courierUid', 'courierName', 'loadedQty'])
+                           )
+                         );
+
+        allow delete: if false;
+
+        // -----------------------------------------------------------
+        // Delivery Orders (Append-only on active DI_JALAN manifest)
+        // -----------------------------------------------------------
+        match /deliveries/{deliveryId} {
+          allow read: if isDepotMember(depotId);
+
+          allow create: if isActiveManifestWritableForDelivery(depotId, manifestId) &&
+                           isBoundedString(deliveryId, 1, 128) &&
+                           isValidDelivery(request.resource.data, manifestId);
+
+          allow update, delete: if false;
+        }
+      }
+
+      // -------------------------------------------------------------
+      // Write-Ahead Log Events (Immutable Append-only Event Stream)
+      // -------------------------------------------------------------
+      match /wal_events/{seq} {
+        allow read: if isDepotMember(depotId);
+
+        allow create: if isDepotMember(depotId) &&
+                         isBoundedString(seq, 1, 128) &&
+                         isValidWalEvent(request.resource.data, depotId);
+
+        allow update, delete: if false;
+      }
+
+      // -------------------------------------------------------------
+      // Sync Outbox Queue (Create/Ack: members, Delete: ADMIN only)
+      // -------------------------------------------------------------
+      match /sync_outbox/{seq} {
+        allow read: if isDepotMember(depotId);
+
+        allow create: if isDepotMember(depotId) &&
+                         isBoundedString(seq, 1, 128) &&
+                         isValidSyncOutbox(request.resource.data) &&
+                         (!('actorUid' in request.resource.data) ||
+                          request.resource.data.actorUid == request.auth.uid);
+
+        allow update: if isDepotMember(depotId) &&
+                         isValidSyncOutbox(request.resource.data) &&
+                         isValidSyncOutboxAckUpdate(request.resource.data, resource.data);
+
+        allow delete: if isDepotAdmin(depotId);
+      }
+    }
+
+    // ===============================================================
+    // Default Deny Everything Else
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
