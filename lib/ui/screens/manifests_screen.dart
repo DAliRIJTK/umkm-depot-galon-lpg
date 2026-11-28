@@ -41,46 +41,53 @@ class _ManifestsScreenState extends State<ManifestsScreen> {
           (sum, code) => sum + snapshot.onCourierFullOf(code),
         );
 
-        return Stack(
-          children: [
-            ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: MetricTile(
-                                label: 'Galon 19L Isi',
-                                value: '$galonFull',
-                                valueColor: tokens.accent,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: MetricTile(
-                                label: 'LPG 3kg Isi',
-                                value: '$lpg3Full',
-                                valueColor: tokens.info,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: MetricTile(
-                                label: 'Muatan Kurir',
-                                value: '$totalOnCourier',
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (lowProducts.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Container(
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          floatingActionButton: Semantics(
+            button: true,
+            label: 'Muat manifest kurir baru',
+            child: FloatingActionButton.extended(
+              key: const Key('fab_create_manifest'),
+              backgroundColor: tokens.accent,
+              foregroundColor: tokens.onAccent,
+              onPressed: () => _openCreateManifestSheet(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Muat Manifest'),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          MetricTile(
+                            label: 'Galon 19L Isi',
+                            value: '$galonFull',
+                            valueColor: tokens.accent,
+                          ),
+                          MetricTile(
+                            label: 'LPG 3kg Isi',
+                            value: '$lpg3Full',
+                            valueColor: tokens.info,
+                          ),
+                          MetricTile(
+                            label: 'Muatan Kurir',
+                            value: '$totalOnCourier',
+                          ),
+                        ],
+                      ),
+                      if (lowProducts.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        MergeSemantics(
+                          child: Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
@@ -105,92 +112,78 @@ class _ManifestsScreenState extends State<ManifestsScreen> {
                               ],
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildFilterChip(null, 'Semua (${snapshot.manifests.length})'),
-                      for (final status in ManifestStatus.values) ...[
-                        const SizedBox(width: 8),
-                        _buildFilterChip(status, status.label),
+                        ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (manifests.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          Icon(Icons.local_shipping_outlined,
-                              size: 36, color: tokens.mutedForeground),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Belum ada manifest pada filter ini',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Tekan "+ Muat Manifest" untuk membuat muatan kurir baru atau reset filter.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
-                          ),
-                          if (_filterStatus != null) ...[
-                            const SizedBox(height: 12),
-                            OutlinedButton(
-                              onPressed: () => setState(() => _filterStatus = null),
-                              child: const Text('Tampilkan Semua'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  for (final manifest in manifests) ...[
-                    _ManifestCard(
-                      key: ValueKey('manifest_${manifest.id}'),
-                      manifest: manifest,
-                      orders: snapshot.ordersForManifest(manifest.id),
-                      onOpen: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ManifestDetailScreen(
-                            controller: widget.controller,
-                            manifestId: manifest.id,
-                          ),
-                        ),
-                      ),
-                      onDispatch: manifest.status == ManifestStatus.draftMuat
-                          ? () => _dispatchManifest(manifest.id)
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
+              ),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildFilterChip(null, 'Semua (${snapshot.manifests.length})'),
+                    for (final status in ManifestStatus.values) ...[
+                      const SizedBox(width: 8),
+                      _buildFilterChip(status, status.label),
+                    ],
                   ],
-              ],
-            ),
-            Positioned(
-              right: 16,
-              bottom: 16,
-              child: SafeArea(
-                child: FloatingActionButton.extended(
-                  key: const Key('fab_create_manifest'),
-                  backgroundColor: tokens.accent,
-                  foregroundColor: tokens.onAccent,
-                  onPressed: () => _openCreateManifestSheet(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Muat Manifest'),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              if (manifests.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Icon(Icons.local_shipping_outlined,
+                            size: 36, color: tokens.mutedForeground),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Belum ada manifest pada filter ini',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Tekan "Muat Manifest" untuk membuat muatan kurir baru atau reset filter.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13, color: tokens.mutedForeground),
+                        ),
+                        if (_filterStatus != null) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: () => setState(() => _filterStatus = null),
+                            child: const Text('Tampilkan Semua'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                )
+              else
+                for (final manifest in manifests) ...[
+                  _ManifestCard(
+                    key: ValueKey('manifest_${manifest.id}'),
+                    manifest: manifest,
+                    orders: snapshot.ordersForManifest(manifest.id),
+                    onOpen: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ManifestDetailScreen(
+                          controller: widget.controller,
+                          manifestId: manifest.id,
+                        ),
+                      ),
+                    ),
+                    onDispatch: manifest.status == ManifestStatus.draftMuat
+                        ? () => _dispatchManifest(manifest.id)
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+            ],
+          ),
         );
       },
     );
@@ -312,7 +305,7 @@ class _CreateManifestSheetState extends State<_CreateManifestSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            const SectionHeader(
               'Muat Manifest Kurir Baru',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
@@ -320,6 +313,7 @@ class _CreateManifestSheetState extends State<_CreateManifestSheet> {
             TextField(
               key: const Key('manifest_courier_name'),
               controller: _nameCtrl,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Nama Kurir',
                 hintText: 'Contoh: Dedi / Bagas',
@@ -330,36 +324,35 @@ class _CreateManifestSheetState extends State<_CreateManifestSheet> {
               key: const Key('manifest_courier_phone'),
               controller: _phoneCtrl,
               keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Nomor HP Kurir',
                 hintText: '0812xxxxxxxx',
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            const SectionHeader(
               'Jumlah Muatan Wadah Isi',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             for (final code in ProductCode.values) ...[
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '${code.defaultLabel}\n(Stok isi: ${products[code]?.fullInStore ?? 0})',
-                        style: const TextStyle(fontSize: 13),
-                      ),
+                    Text(
+                      '${code.defaultLabel} (Stok isi: ${products[code]?.fullInStore ?? 0})',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
-                    SizedBox(
-                      width: 110,
-                      child: TextField(
-                        key: Key('manifest_qty_${code.code}'),
-                        controller: _qtyCtrls[code],
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        decoration: const InputDecoration(labelText: 'Qty'),
+                    const SizedBox(height: 6),
+                    TextField(
+                      key: Key('manifest_qty_${code.code}'),
+                      controller: _qtyCtrls[code],
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Qty ${code.defaultLabel}',
                       ),
                     ),
                   ],
@@ -368,13 +361,7 @@ class _CreateManifestSheetState extends State<_CreateManifestSheet> {
             ],
             if (_formError != null) ...[
               const SizedBox(height: 4),
-              Text(
-                _formError!,
-                style: TextStyle(
-                  color: AppTheme.tokensOf(context).danger,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              LiveErrorText(_formError!),
             ],
             const SizedBox(height: 12),
             FilledButton(
@@ -423,15 +410,15 @@ class _ManifestCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    '${manifest.manifestCode} • Kurir ${manifest.courierName}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
+                Text(
+                  '${manifest.manifestCode} • Kurir ${manifest.courierName}',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(width: 8),
                 buildManifestStatusBadge(context, manifest.status),
               ],
             ),
@@ -457,9 +444,14 @@ class _ManifestCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(
+                Semantics(
+                  button: true,
+                  label: 'Buka detail dan rekonsiliasi ${manifest.manifestCode}',
+                  excludeSemantics: true,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: tokens.accent,
@@ -469,15 +461,16 @@ class _ManifestCard extends StatelessWidget {
                     child: const Text('Buka Detail & Rekon'),
                   ),
                 ),
-                if (onDispatch != null) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
+                if (onDispatch != null)
+                  Semantics(
+                    button: true,
+                    label: 'Berangkatkan kurir ${manifest.manifestCode}',
+                    excludeSemantics: true,
                     child: OutlinedButton(
                       onPressed: onDispatch,
                       child: const Text('Berangkatkan'),
                     ),
                   ),
-                ],
               ],
             ),
           ],

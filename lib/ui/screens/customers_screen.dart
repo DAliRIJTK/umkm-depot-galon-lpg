@@ -74,98 +74,99 @@ class _CustomersScreenState extends State<CustomersScreen> {
             _searchController.text.trim().isNotEmpty ||
             _filter != _CustomerFilter.all;
 
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('customer_search_input'),
-                          controller: _searchController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            hintText: 'Cari nama, HP, atau alamat...',
-                            prefixIcon: const Icon(Icons.search),
-                            suffixIcon: _searchController.text.isEmpty
-                                ? null
-                                : IconButton(
-                                    tooltip: 'Hapus pencarian',
-                                    constraints: const BoxConstraints(
-                                      minWidth: 48,
-                                      minHeight: 48,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() {});
-                                    },
-                                    icon: const Icon(Icons.close),
-                                  ),
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      key: const Key('customer_search_input'),
+                      controller: _searchController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Cari pelanggan',
+                        hintText: 'Nama, HP, atau alamat...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _searchController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Hapus pencarian',
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() {});
+                                },
+                                icon: const Icon(Icons.close),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        for (final option in _CustomerFilter.values)
+                          FilterChip(
+                            selected: _filter == option,
+                            label: Text(option.label),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            onSelected: (_) => setState(() => _filter = option),
                           ),
+                        FilledButton.icon(
+                          key: const Key('btn_add_customer'),
+                          onPressed: () => _openCustomerDialog(context),
+                          icon: const Icon(Icons.person_add_outlined, size: 18),
+                          label: const Text('Tambah Pelanggan'),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      for (final option in _CustomerFilter.values)
-                        FilterChip(
-                          selected: _filter == option,
-                          label: Text(option.label),
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          onSelected: (_) => setState(() => _filter = option),
-                        ),
-                      FilledButton.icon(
-                        key: const Key('btn_add_customer'),
-                        onPressed: () => _openCustomerDialog(context),
-                        icon: const Icon(Icons.person_add_outlined, size: 18),
-                        label: const Text('+ Tambah Pelanggan'),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: filtered.isEmpty
-                  ? _EmptyCustomersView(
-                      hasCustomers: allCustomers.isNotEmpty,
-                      hasActiveFilter: hasActiveFilter,
-                      onResetFilter: _resetFilters,
-                      onAddCustomer: () => _openCustomerDialog(context),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final customer = filtered[index];
-                        return _CustomerCard(
-                          key: Key('customer_card_${customer.id}'),
-                          customer: customer,
-                          onReturnContainers: () =>
-                              _openReturnDialog(context, customer, snapshot),
-                          onSettleDebt: () =>
-                              _openSettleDebtDialog(context, customer),
-                          onCopyWhatsapp: () => _copyWhatsappReminder(
-                            snapshot.config.depotName,
-                            customer,
-                          ),
-                          onEditCustomer: () =>
-                              _openCustomerDialog(context, existing: customer),
-                        );
-                      },
-                    ),
-            ),
+            const SliverToBoxAdapter(child: Divider(height: 1)),
+            if (filtered.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _EmptyCustomersView(
+                  hasCustomers: allCustomers.isNotEmpty,
+                  hasActiveFilter: hasActiveFilter,
+                  onResetFilter: _resetFilters,
+                  onAddCustomer: () => _openCustomerDialog(context),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverList.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final customer = filtered[index];
+                    return _CustomerCard(
+                      key: Key('customer_card_${customer.id}'),
+                      customer: customer,
+                      onReturnContainers: () =>
+                          _openReturnDialog(context, customer, snapshot),
+                      onSettleDebt: () =>
+                          _openSettleDebtDialog(context, customer),
+                      onCopyWhatsapp: () => _copyWhatsappReminder(
+                        snapshot.config.depotName,
+                        customer,
+                      ),
+                      onEditCustomer: () =>
+                          _openCustomerDialog(context, existing: customer),
+                    );
+                  },
+                ),
+              ),
           ],
         );
       },
@@ -359,67 +360,17 @@ class _CustomerCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        customer.name,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                Text(
+                  customer.name,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.phone_outlined,
-                            size: 14,
-                            color: tokens.mutedForeground,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              customer.phone,
-                              style: AppTheme.tabular(
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: tokens.mutedForeground,
-                                    ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (customer.addressNote.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.location_on_outlined,
-                              size: 14,
-                              color: tokens.mutedForeground,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                customer.addressNote,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(color: tokens.mutedForeground),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
                 ),
-                const SizedBox(width: 8),
                 StatusBadge(
                   label: customer.kind.label,
                   background: isWarung ? tokens.indigoBg : tokens.infoBg,
@@ -430,6 +381,56 @@ class _CustomerCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 6),
+            MergeSemantics(
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.phone_outlined,
+                    semanticLabel: 'Telepon',
+                    size: 14,
+                    color: tokens.mutedForeground,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      customer.phone,
+                      style: AppTheme.tabular(
+                        Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: tokens.mutedForeground,
+                            ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (customer.addressNote.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              MergeSemantics(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      semanticLabel: 'Alamat',
+                      size: 14,
+                      color: tokens.mutedForeground,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        customer.addressNote,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: tokens.mutedForeground),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(10),
@@ -441,20 +442,20 @@ class _CustomerCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Piutang Aktif',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: tokens.mutedForeground,
-                            ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
+                  MergeSemantics(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Piutang Aktif:',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: tokens.mutedForeground,
+                              ),
+                        ),
+                        Text(
                           '${formatIdr(customer.debtIdr)} / Limit ${formatIdr(customer.creditLimitIdr)}',
-                          textAlign: TextAlign.end,
                           style: AppTheme.tabular(
                             Theme.of(context).textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
@@ -464,8 +465,8 @@ class _CustomerCard extends StatelessWidget {
                                 ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   if (loanedEntries.isNotEmpty) ...[
                     const SizedBox(height: 8),
@@ -501,30 +502,50 @@ class _CustomerCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 if (customer.totalLoanedCount > 0)
-                  OutlinedButton.icon(
-                    onPressed: onReturnContainers,
-                    icon: const Icon(
-                      Icons.assignment_return_outlined,
-                      size: 18,
+                  Semantics(
+                    button: true,
+                    label: 'Terima kembali wadah dari ${customer.name}',
+                    excludeSemantics: true,
+                    child: OutlinedButton.icon(
+                      onPressed: onReturnContainers,
+                      icon: const Icon(
+                        Icons.assignment_return_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('Terima Kembali'),
                     ),
-                    label: const Text('Terima Kembali'),
                   ),
                 if (hasDebt)
-                  FilledButton.icon(
-                    onPressed: onSettleDebt,
-                    icon: const Icon(Icons.payments_outlined, size: 18),
-                    label: const Text('Lunasi Piutang'),
+                  Semantics(
+                    button: true,
+                    label: 'Lunasi piutang ${customer.name}',
+                    excludeSemantics: true,
+                    child: FilledButton.icon(
+                      onPressed: onSettleDebt,
+                      icon: const Icon(Icons.payments_outlined, size: 18),
+                      label: const Text('Lunasi Piutang'),
+                    ),
                   ),
-                OutlinedButton.icon(
-                  onPressed: onCopyWhatsapp,
-                  icon: const Icon(Icons.content_copy_outlined, size: 18),
-                  label: const Text('Salin Tagihan WA'),
+                Semantics(
+                  button: true,
+                  label: 'Salin tagihan WhatsApp ${customer.name}',
+                  excludeSemantics: true,
+                  child: OutlinedButton.icon(
+                    onPressed: onCopyWhatsapp,
+                    icon: const Icon(Icons.content_copy_outlined, size: 18),
+                    label: const Text('Salin Tagihan WA'),
+                  ),
                 ),
-                OutlinedButton.icon(
-                  key: Key('btn_edit_customer_${customer.id}'),
-                  onPressed: onEditCustomer,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Ubah Limit / Info'),
+                Semantics(
+                  button: true,
+                  label: 'Ubah limit dan info ${customer.name}',
+                  excludeSemantics: true,
+                  child: OutlinedButton.icon(
+                    key: Key('btn_edit_customer_${customer.id}'),
+                    onPressed: onEditCustomer,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Ubah Limit / Info'),
+                  ),
                 ),
               ],
             ),
@@ -614,7 +635,6 @@ class _CustomerUpsertDialogState extends State<_CustomerUpsertDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTheme.tokensOf(context);
     return AlertDialog(
       title: Text(
         widget.existing == null ? 'Tambah Pelanggan' : 'Ubah Pelanggan',
@@ -625,17 +645,7 @@ class _CustomerUpsertDialogState extends State<_CustomerUpsertDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_errorText != null) ...[
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: tokens.dangerBg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  _errorText!,
-                  style: TextStyle(fontSize: 13, color: tokens.danger),
-                ),
-              ),
+              LiveErrorText(_errorText!),
               const SizedBox(height: 12),
             ],
             TextField(
@@ -665,21 +675,18 @@ class _CustomerUpsertDialogState extends State<_CustomerUpsertDialog> {
               ),
             ),
             const SizedBox(height: 10),
-            SegmentedButton<CustomerKind>(
-              segments: const [
-                ButtonSegment<CustomerKind>(
-                  value: CustomerKind.warung,
-                  label: Text('Warung'),
-                ),
-                ButtonSegment<CustomerKind>(
-                  value: CustomerKind.rumahTangga,
-                  label: Text('Rumah Tangga'),
-                ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final k in CustomerKind.values)
+                  ChoiceChip(
+                    label: Text(k.label),
+                    selected: _kind == k,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected: _submitting ? null : (_) => setState(() => _kind = k),
+                  ),
               ],
-              selected: {_kind},
-              onSelectionChanged: _submitting
-                  ? null
-                  : (selection) => setState(() => _kind = selection.first),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -792,6 +799,7 @@ class _ReturnContainerDialogState extends State<_ReturnContainerDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DropdownButtonFormField<ProductCode>(
+              isExpanded: true,
               initialValue: _selectedProduct,
               decoration: const InputDecoration(labelText: 'Jenis Wadah'),
               items: [
@@ -800,6 +808,7 @@ class _ReturnContainerDialogState extends State<_ReturnContainerDialog> {
                     value: entry.key,
                     child: Text(
                       '${entry.key.defaultLabel} (pinjam ${entry.value})',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
@@ -823,12 +832,12 @@ class _ReturnContainerDialogState extends State<_ReturnContainerDialog> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                 labelText: 'Jumlah Kembali (maks $maxForProduct)',
-                errorText: _errorText,
               ),
             ),
             if (widget.activeManifests.isNotEmpty) ...[
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
+                isExpanded: true,
                 initialValue: _selectedManifestId,
                 decoration: const InputDecoration(
                   labelText: 'Tujuan Pengembalian',
@@ -841,13 +850,20 @@ class _ReturnContainerDialogState extends State<_ReturnContainerDialog> {
                   for (final m in widget.activeManifests)
                     DropdownMenuItem<String?>(
                       value: m.id,
-                      child: Text('${m.manifestCode} (${m.courierName})'),
+                      child: Text(
+                        '${m.manifestCode} (${m.courierName})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: _submitting
                     ? null
                     : (val) => setState(() => _selectedManifestId = val),
               ),
+            ],
+            if (_errorText != null) ...[
+              const SizedBox(height: 10),
+              LiveErrorText(_errorText!),
             ],
           ],
         ),
@@ -954,32 +970,34 @@ class _SettleDebtDialogState extends State<_SettleDebtDialog> {
               controller: _amountController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'Nominal Pembayaran (Rp)',
-                errorText: _errorText,
               ),
             ),
             const SizedBox(height: 12),
-            SegmentedButton<PaymentMethod>(
-              segments: const [
-                ButtonSegment<PaymentMethod>(
-                  value: PaymentMethod.tunai,
-                  label: Text('Tunai'),
-                ),
-                ButtonSegment<PaymentMethod>(
-                  value: PaymentMethod.qris,
-                  label: Text('QRIS'),
-                ),
-                ButtonSegment<PaymentMethod>(
-                  value: PaymentMethod.transfer,
-                  label: Text('Transfer'),
-                ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final method in const [
+                  PaymentMethod.tunai,
+                  PaymentMethod.qris,
+                  PaymentMethod.transfer,
+                ])
+                  ChoiceChip(
+                    label: Text(method.label),
+                    selected: _method == method,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected: _submitting
+                        ? null
+                        : (_) => setState(() => _method = method),
+                  ),
               ],
-              selected: {_method},
-              onSelectionChanged: _submitting
-                  ? null
-                  : (selection) => setState(() => _method = selection.first),
             ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 10),
+              LiveErrorText(_errorText!),
+            ],
           ],
         ),
       ),

@@ -65,14 +65,12 @@ class ManifestDetailScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const Expanded(
-                              child: Text(
-                                'Fisik Wadah di Motor Kurir',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                              ),
-                            ),
+                            const SectionHeader('Fisik Wadah di Motor Kurir'),
                             buildManifestStatusBadge(context, manifest.status),
                           ],
                         ),
@@ -81,23 +79,25 @@ class ManifestDetailScreen extends StatelessWidget {
                           if ((manifest.loadedQty[code] ?? 0) > 0 ||
                               (manifest.remainingFullQty[code] ?? 0) > 0 ||
                               (manifest.collectedEmptyQty[code] ?? 0) > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
+                            MergeSemantics(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 2,
+                                  children: [
+                                    Text(
                                       code.defaultLabel,
                                       style: const TextStyle(fontWeight: FontWeight.w600),
                                     ),
-                                  ),
-                                  Text(
-                                    'Isi: ${manifest.remainingFullQty[code] ?? 0}  •  Kosong: ${manifest.collectedEmptyQty[code] ?? 0}',
-                                    style: AppTheme.tabular(
-                                      TextStyle(fontSize: 13, color: tokens.info),
+                                    Text(
+                                      'Isi: ${manifest.remainingFullQty[code] ?? 0}  •  Kosong: ${manifest.collectedEmptyQty[code] ?? 0}',
+                                      style: AppTheme.tabular(
+                                        TextStyle(fontSize: 13, color: tokens.info),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                         const Divider(height: 18),
@@ -130,10 +130,7 @@ class ManifestDetailScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 _buildActionPanel(context, manifest, totals),
                 const SizedBox(height: 16),
-                Text(
-                  'Riwayat Transaksi Trip (${orders.length})',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
+                SectionHeader('Riwayat Transaksi Trip (${orders.length})'),
                 const SizedBox(height: 8),
                 if (orders.isEmpty)
                   Card(
@@ -148,25 +145,40 @@ class ManifestDetailScreen extends StatelessWidget {
                 else
                   for (final order in orders.reversed) ...[
                     Card(
-                      child: ListTile(
-                        title: Text(
-                          '${order.customerNameSnapshot} • ${order.qty}x ${order.productCode.defaultLabel}',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                        ),
-                        subtitle: Text(
-                          '${order.saleMode.label} • Kembali ${order.emptyReturnedQty} kosong • ${order.paymentMethod.label}',
-                          style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
-                        ),
-                        trailing: Text(
-                          formatIdr(order.totalIdr),
-                          style: AppTheme.tabular(
-                            TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: order.paymentMethod == PaymentMethod.piutang
-                                  ? tokens.warning
-                                  : tokens.accent,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${order.customerNameSnapshot} • ${order.qty}x ${order.productCode.defaultLabel}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600, fontSize: 14),
+                                ),
+                                Text(
+                                  formatIdr(order.totalIdr),
+                                  style: AppTheme.tabular(
+                                    TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: order.paymentMethod == PaymentMethod.piutang
+                                          ? tokens.warning
+                                          : tokens.accent,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${order.saleMode.label} • Kembali ${order.emptyReturnedQty} kosong • ${order.paymentMethod.label}',
+                              style: TextStyle(fontSize: 12, color: tokens.mutedForeground),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -188,77 +200,71 @@ class ManifestDetailScreen extends StatelessWidget {
     final tokens = AppTheme.tokensOf(context);
     switch (manifest.status) {
       case ManifestStatus.draftMuat:
-        return Row(
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
           children: [
-            Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: tokens.accent,
-                  foregroundColor: tokens.onAccent,
-                ),
-                onPressed: () async {
-                  try {
-                    await controller.dispatchManifest(manifest.id);
-                    if (!context.mounted) return;
-                    showFeedbackSnack(context, 'Kurir diberangkatkan.');
-                  } on DomainException catch (e) {
-                    if (!context.mounted) return;
-                    showFeedbackSnack(context, e.message, isError: true);
-                  }
-                },
-                child: const Text('Berangkatkan Kurir'),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.accent,
+                foregroundColor: tokens.onAccent,
               ),
+              onPressed: () async {
+                try {
+                  await controller.dispatchManifest(manifest.id);
+                  if (!context.mounted) return;
+                  showFeedbackSnack(context, 'Kurir diberangkatkan.');
+                } on DomainException catch (e) {
+                  if (!context.mounted) return;
+                  showFeedbackSnack(context, e.message, isError: true);
+                }
+              },
+              child: const Text('Berangkatkan Kurir'),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () async {
-                  try {
-                    await controller.cancelDraftManifest(manifest.id);
-                    if (!context.mounted) return;
-                    showFeedbackSnack(context, 'Draft dibatalkan, stok dikembalikan.');
-                  } on DomainException catch (e) {
-                    if (!context.mounted) return;
-                    showFeedbackSnack(context, e.message, isError: true);
-                  }
-                },
-                child: Text('Batalkan Draft', style: TextStyle(color: tokens.danger)),
-              ),
+            OutlinedButton(
+              onPressed: () async {
+                try {
+                  await controller.cancelDraftManifest(manifest.id);
+                  if (!context.mounted) return;
+                  showFeedbackSnack(context, 'Draft dibatalkan, stok dikembalikan.');
+                } on DomainException catch (e) {
+                  if (!context.mounted) return;
+                  showFeedbackSnack(context, e.message, isError: true);
+                }
+              },
+              child: Text('Batalkan Draft', style: TextStyle(color: tokens.danger)),
             ),
           ],
         );
 
       case ManifestStatus.diJalan:
-        return Row(
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
           children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('btn_record_delivery'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: tokens.accent,
-                  foregroundColor: tokens.onAccent,
-                ),
-                onPressed: () => _openDeliverySheet(context, manifest),
-                icon: const Icon(Icons.add),
-                label: const Text('Catat Antar'),
+            FilledButton.icon(
+              key: const Key('btn_record_delivery'),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.accent,
+                foregroundColor: tokens.onAccent,
               ),
+              onPressed: () => _openDeliverySheet(context, manifest),
+              icon: const Icon(Icons.add),
+              label: const Text('Catat Antar'),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton(
-                key: const Key('btn_start_rekon'),
-                onPressed: () async {
-                  try {
-                    await controller.startReconciliation(manifest.id);
-                    if (!context.mounted) return;
-                    showFeedbackSnack(context, 'Masuk fase Setor & Rekonsiliasi.');
-                  } on DomainException catch (e) {
-                    if (!context.mounted) return;
-                    showFeedbackSnack(context, e.message, isError: true);
-                  }
-                },
-                child: const Text('Setor & Rekon'),
-              ),
+            OutlinedButton(
+              key: const Key('btn_start_rekon'),
+              onPressed: () async {
+                try {
+                  await controller.startReconciliation(manifest.id);
+                  if (!context.mounted) return;
+                  showFeedbackSnack(context, 'Masuk fase Setor & Rekonsiliasi.');
+                } on DomainException catch (e) {
+                  if (!context.mounted) return;
+                  showFeedbackSnack(context, e.message, isError: true);
+                }
+              },
+              child: const Text('Setor & Rekon'),
             ),
           ],
         );
@@ -440,17 +446,21 @@ class _RecordDeliverySheetState extends State<_RecordDeliverySheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            const SectionHeader(
               'Catat Pengantaran',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _selectedCustomerId,
               decoration: const InputDecoration(labelText: 'Pelanggan'),
               items: [
                 for (final c in widget.customers)
-                  DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  DropdownMenuItem(
+                    value: c.id,
+                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) setState(() => _selectedCustomerId = v);
@@ -458,6 +468,7 @@ class _RecordDeliverySheetState extends State<_RecordDeliverySheet> {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<ProductCode>(
+              isExpanded: true,
               initialValue: _selectedProduct,
               decoration: const InputDecoration(labelText: 'Produk Wadah'),
               items: [
@@ -466,6 +477,7 @@ class _RecordDeliverySheetState extends State<_RecordDeliverySheet> {
                     value: code,
                     child: Text(
                       '${code.defaultLabel} (Sisa ${widget.manifest.remainingFullQty[code] ?? 0})',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
@@ -475,11 +487,15 @@ class _RecordDeliverySheetState extends State<_RecordDeliverySheet> {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<SaleMode>(
+              isExpanded: true,
               initialValue: _selectedMode,
               decoration: const InputDecoration(labelText: 'Jenis Transaksi'),
               items: [
                 for (final mode in SaleMode.values)
-                  DropdownMenuItem(value: mode, child: Text(mode.label)),
+                  DropdownMenuItem(
+                    value: mode,
+                    child: Text(mode.label, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) {
@@ -495,34 +511,32 @@ class _RecordDeliverySheetState extends State<_RecordDeliverySheet> {
               },
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('delivery_qty_input'),
-                    controller: _qtyCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Qty Isi'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    key: const Key('delivery_empty_input'),
-                    controller: _emptyCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Kosong Kembali'),
-                  ),
-                ),
-              ],
+            TextField(
+              key: const Key('delivery_qty_input'),
+              controller: _qtyCtrl,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Jumlah Isi (Qty)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('delivery_empty_input'),
+              controller: _emptyCtrl,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(labelText: 'Wadah Kosong Kembali'),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<PaymentMethod>(
+              isExpanded: true,
               initialValue: _selectedMethod,
               decoration: const InputDecoration(labelText: 'Metode Pembayaran'),
               items: [
                 for (final m in PaymentMethod.values)
-                  DropdownMenuItem(value: m, child: Text(m.label)),
+                  DropdownMenuItem(
+                    value: m,
+                    child: Text(m.label, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) setState(() => _selectedMethod = v);
@@ -530,13 +544,7 @@ class _RecordDeliverySheetState extends State<_RecordDeliverySheet> {
             ),
             if (_errorText != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _errorText!,
-                style: TextStyle(
-                  color: AppTheme.tokensOf(context).danger,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              LiveErrorText(_errorText!),
             ],
             const SizedBox(height: 14),
             FilledButton(
@@ -660,7 +668,7 @@ class _CloseShiftSheetState extends State<_CloseShiftSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            const SectionHeader(
               'Rekonsiliasi Fisik & Kas Shift',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
@@ -717,13 +725,7 @@ class _CloseShiftSheetState extends State<_CloseShiftSheet> {
             ),
             if (_errorText != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _errorText!,
-                style: TextStyle(
-                  color: AppTheme.tokensOf(context).danger,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              LiveErrorText(_errorText!),
             ],
             const SizedBox(height: 14),
             FilledButton(

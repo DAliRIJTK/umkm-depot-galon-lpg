@@ -78,19 +78,32 @@ class _TirtaGasAppState extends State<TirtaGasApp> {
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(),
+              body: SafeArea(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(
+                        semanticsLabel: 'Memuat data ledger lokal',
+                      ),
+                      SizedBox(height: 12),
+                      Text('Memuat data ledger lokal...'),
+                    ],
+                  ),
+                ),
               ),
             );
           }
           if (snap.hasError) {
             return Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Gagal memuat ledger WAL lokal: ${snap.error}',
-                    textAlign: TextAlign.center,
+              body: SafeArea(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Gagal memuat ledger WAL lokal: ${snap.error}',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               ),
@@ -125,7 +138,8 @@ class _DepotHomeShellState extends State<_DepotHomeShell> {
   @override
   Widget build(BuildContext context) {
     final ctrl = widget.controller;
-    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 600 && size.height >= 480;
 
     final pages = [
       ManifestsScreen(controller: ctrl),
@@ -159,37 +173,51 @@ class _DepotHomeShellState extends State<_DepotHomeShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_titles[_selectedIndex]),
+        title: Text(
+          _titles[_selectedIndex],
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           ListenableBuilder(
             listenable: ctrl,
             builder: (context, _) {
               final tokens = AppTheme.tokensOf(context);
+              final unlocked = ctrl.isAdminUnlocked;
+              final label = unlocked ? 'Mode Admin aktif, ketuk untuk mengunci' : 'Mode Kurir, ketuk untuk buka kunci PIN Admin';
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () {
-                    if (ctrl.isAdminUnlocked) {
-                      ctrl.lockAdmin();
-                    } else {
-                      showPinUnlockDialog(context, ctrl);
-                    }
-                  },
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                    child: Center(
-                      child: StatusBadge(
-                        label: ctrl.isAdminUnlocked ? 'Admin Aktif' : 'Kurir',
-                        background: ctrl.isAdminUnlocked
-                            ? tokens.successBg
-                            : tokens.surfaceContainer,
-                        foreground: ctrl.isAdminUnlocked
-                            ? tokens.success
-                            : tokens.mutedForeground,
-                        icon: ctrl.isAdminUnlocked
-                            ? Icons.lock_open
-                            : Icons.badge_outlined,
+                child: Semantics(
+                  button: true,
+                  label: label,
+                  excludeSemantics: true,
+                  child: Tooltip(
+                    message: label,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () {
+                        if (unlocked) {
+                          ctrl.lockAdmin();
+                        } else {
+                          showPinUnlockDialog(context, ctrl);
+                        }
+                      },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                        child: Center(
+                          child: StatusBadge(
+                            label: unlocked ? 'Admin Aktif' : 'Kurir',
+                            background: unlocked
+                                ? tokens.successBg
+                                : tokens.surfaceContainer,
+                            foreground: unlocked
+                                ? tokens.success
+                                : tokens.mutedForeground,
+                            borderColor: tokens.controlBorder,
+                            icon: unlocked
+                                ? Icons.lock_open
+                                : Icons.badge_outlined,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -203,32 +231,42 @@ class _DepotHomeShellState extends State<_DepotHomeShell> {
         child: wide
             ? Row(
                 children: [
-                  NavigationRail(
-                    selectedIndex: _selectedIndex,
-                    onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
-                    labelType: NavigationRailLabelType.all,
-                    destinations: const [
-                      NavigationRailDestination(
-                        icon: Icon(Icons.local_shipping_outlined),
-                        selectedIcon: Icon(Icons.local_shipping),
-                        label: Text('Antar'),
+                  LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                        child: IntrinsicHeight(
+                          child: NavigationRail(
+                            selectedIndex: _selectedIndex,
+                            onDestinationSelected: (idx) =>
+                                setState(() => _selectedIndex = idx),
+                            labelType: NavigationRailLabelType.all,
+                            destinations: const [
+                              NavigationRailDestination(
+                                icon: Icon(Icons.local_shipping_outlined),
+                                selectedIcon: Icon(Icons.local_shipping),
+                                label: Text('Antar'),
+                              ),
+                              NavigationRailDestination(
+                                icon: Icon(Icons.inventory_2_outlined),
+                                selectedIcon: Icon(Icons.inventory_2),
+                                label: Text('Gudang'),
+                              ),
+                              NavigationRailDestination(
+                                icon: Icon(Icons.people_outline),
+                                selectedIcon: Icon(Icons.people),
+                                label: Text('Pelanggan'),
+                              ),
+                              NavigationRailDestination(
+                                icon: Icon(Icons.admin_panel_settings_outlined),
+                                selectedIcon: Icon(Icons.admin_panel_settings),
+                                label: Text('Admin'),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.inventory_2_outlined),
-                        selectedIcon: Icon(Icons.inventory_2),
-                        label: Text('Gudang'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.people_outline),
-                        selectedIcon: Icon(Icons.people),
-                        label: Text('Pelanggan'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.admin_panel_settings_outlined),
-                        selectedIcon: Icon(Icons.admin_panel_settings),
-                        label: Text('Admin'),
-                      ),
-                    ],
+                    ),
                   ),
                   const VerticalDivider(width: 1),
                   Expanded(child: pages[_selectedIndex]),

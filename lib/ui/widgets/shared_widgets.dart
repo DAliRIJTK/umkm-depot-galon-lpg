@@ -11,12 +11,14 @@ class StatusBadge extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.icon,
+    this.borderColor,
   });
 
   final String label;
   final Color background;
   final Color foreground;
   final IconData? icon;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +27,7 @@ class StatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(999),
+        border: borderColor != null ? Border.all(color: borderColor!, width: 1) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -45,6 +48,54 @@ class StatusBadge extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.style});
+
+  final String title;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: style ?? const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+class LiveErrorText extends StatelessWidget {
+  const LiveErrorText(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTheme.tokensOf(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: tokens.dangerBg,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          message,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: tokens.danger,
+          ),
+        ),
       ),
     );
   }
@@ -101,36 +152,41 @@ class MetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTheme.tokensOf(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: tokens.surfaceContainer,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: tokens.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: AppTheme.tabular(
-              Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: valueColor ?? Theme.of(context).colorScheme.onSurface,
-                  ),
-            ),
+    return MergeSemantics(
+      child: Semantics(
+        container: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: tokens.surfaceContainer,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: tokens.border),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: tokens.mutedForeground,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                value,
+                style: AppTheme.tabular(
+                  Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: valueColor ?? Theme.of(context).colorScheme.onSurface,
+                      ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: tokens.mutedForeground,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -218,29 +274,34 @@ class _PinUnlockDialogState extends State<_PinUnlockDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Buka Kunci Mode Admin'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Masukkan PIN Pemilik/Admin (4–8 digit) untuk melanjutkan aksi sensitif.',
-            style: TextStyle(fontSize: 13),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('admin_pin_input'),
-            controller: _pinCtrl,
-            keyboardType: TextInputType.number,
-            obscureText: true,
-            maxLength: 8,
-            autofocus: true,
-            onSubmitted: (_) => _submitting ? null : _submit(),
-            decoration: InputDecoration(
-              labelText: 'PIN Admin',
-              errorText: _errorText,
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Masukkan PIN Pemilik/Admin (4–8 digit) untuk melanjutkan aksi sensitif.',
+              style: TextStyle(fontSize: 13),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('admin_pin_input'),
+              controller: _pinCtrl,
+              keyboardType: TextInputType.number,
+              obscureText: true,
+              maxLength: 8,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submitting ? null : _submit(),
+              decoration: const InputDecoration(
+                labelText: 'PIN Admin',
+              ),
+            ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 8),
+              LiveErrorText(_errorText!),
+            ],
+          ],
+        ),
       ),
       actions: [
         TextButton(

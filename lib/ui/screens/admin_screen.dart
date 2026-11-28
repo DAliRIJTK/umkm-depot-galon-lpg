@@ -71,37 +71,32 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         if (!ctrl.isAdminUnlocked)
-                          Expanded(
-                            child: FilledButton.icon(
-                              key: const Key('btn_unlock_admin'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: tokens.accent,
-                                foregroundColor: tokens.onAccent,
-                              ),
-                              onPressed: () => showPinUnlockDialog(context, ctrl),
-                              icon: const Icon(Icons.key),
-                              label: const Text('Buka Kunci PIN Admin'),
+                          FilledButton.icon(
+                            key: const Key('btn_unlock_admin'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: tokens.accent,
+                              foregroundColor: tokens.onAccent,
                             ),
+                            onPressed: () => showPinUnlockDialog(context, ctrl),
+                            icon: const Icon(Icons.key),
+                            label: const Text('Buka Kunci PIN Admin'),
                           )
                         else ...[
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => _openChangePinDialog(context),
-                              child: const Text('Ganti PIN'),
-                            ),
+                          OutlinedButton(
+                            onPressed: () => _openChangePinDialog(context),
+                            child: const Text('Ganti PIN'),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: () {
-                                ctrl.lockAdmin();
-                                showFeedbackSnack(context, 'Mode Admin dikunci kembali.');
-                              },
-                              child: const Text('Kunci Admin'),
-                            ),
+                          FilledButton(
+                            onPressed: () {
+                              ctrl.lockAdmin();
+                              showFeedbackSnack(context, 'Mode Admin dikunci kembali.');
+                            },
+                            child: const Text('Kunci Admin'),
                           ),
                         ],
                       ],
@@ -118,10 +113,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Rekap Kas Depot',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                      ),
+                      const SectionHeader('Rekap Kas Depot'),
                       const SizedBox(height: 6),
                       Text(
                         formatIdr(snapshot.cashRecap.totalCollectedIdr),
@@ -134,39 +126,26 @@ class _AdminScreenState extends State<AdminScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          Expanded(
-                            child: MetricTile(
-                              label: 'Tunai',
-                              value: formatIdr(snapshot.cashRecap.tunaiIdr),
-                            ),
+                          MetricTile(
+                            label: 'Tunai',
+                            value: formatIdr(snapshot.cashRecap.tunaiIdr),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: MetricTile(
-                              label: 'QRIS',
-                              value: formatIdr(snapshot.cashRecap.qrisIdr),
-                            ),
+                          MetricTile(
+                            label: 'QRIS',
+                            value: formatIdr(snapshot.cashRecap.qrisIdr),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: MetricTile(
-                              label: 'Transfer',
-                              value: formatIdr(snapshot.cashRecap.transferIdr),
-                            ),
+                          MetricTile(
+                            label: 'Transfer',
+                            value: formatIdr(snapshot.cashRecap.transferIdr),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: MetricTile(
-                              label: 'Piutang Baru',
-                              value: formatIdr(snapshot.cashRecap.debtIssuedIdr),
-                              valueColor: tokens.warning,
-                            ),
+                          MetricTile(
+                            label: 'Piutang Baru',
+                            value: formatIdr(snapshot.cashRecap.debtIssuedIdr),
+                            valueColor: tokens.warning,
                           ),
                         ],
                       ),
@@ -193,7 +172,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    SectionHeader(
                       'Integritas Event-Sourced WAL (SHA-256)',
                       style: TextStyle(
                         fontSize: 15,
@@ -220,46 +199,43 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('btn_verify_wal'),
-                            onPressed: () async {
-                              try {
-                                final res = await ctrl.verifyWalIntegrity();
-                                if (!mounted) return;
-                                setState(() => _lastVerify = res);
-                              } catch (e) {
-                                if (!context.mounted) return;
-                                showFeedbackSnack(context, 'Gagal verifikasi WAL: $e', isError: true);
-                              }
-                            },
-                            icon: const Icon(Icons.verified_user_outlined),
-                            label: const Text('Verifikasi WAL'),
-                          ),
+                        OutlinedButton.icon(
+                          key: const Key('btn_verify_wal'),
+                          onPressed: () async {
+                            try {
+                              final res = await ctrl.verifyWalIntegrity();
+                              if (!mounted) return;
+                              setState(() => _lastVerify = res);
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              showFeedbackSnack(context, 'Gagal verifikasi WAL: $e', isError: true);
+                            }
+                          },
+                          icon: const Icon(Icons.verified_user_outlined),
+                          label: const Text('Verifikasi WAL'),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton(
-                            key: const Key('btn_flush_outbox'),
-                            onPressed: () async {
-                              final unlocked = await showPinUnlockDialog(context, ctrl);
-                              if (!unlocked || !context.mounted) return;
-                              try {
-                                await ctrl.flushOutboxDemo();
-                                if (!context.mounted) return;
-                                showFeedbackSnack(
-                                  context,
-                                  'Antrean SyncOutbox ditandai tersinkron (Firebase Emulator Blueprint).',
-                                );
-                              } on DomainException catch (e) {
-                                if (!context.mounted) return;
-                                showFeedbackSnack(context, e.message, isError: true);
-                              }
-                            },
-                            child: const Text('Flush Outbox'),
-                          ),
+                        FilledButton(
+                          key: const Key('btn_flush_outbox'),
+                          onPressed: () async {
+                            final unlocked = await showPinUnlockDialog(context, ctrl);
+                            if (!unlocked || !context.mounted) return;
+                            try {
+                              await ctrl.flushOutboxDemo();
+                              if (!context.mounted) return;
+                              showFeedbackSnack(
+                                context,
+                                'Antrean SyncOutbox ditandai tersinkron (Firebase Emulator Blueprint).',
+                              );
+                            } on DomainException catch (e) {
+                              if (!context.mounted) return;
+                              showFeedbackSnack(context, e.message, isError: true);
+                            }
+                          },
+                          child: const Text('Flush Outbox'),
                         ),
                       ],
                     ),
@@ -274,19 +250,29 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Tampilan Lapangan (Light / Dark Mode)',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                    ),
+                    const SectionHeader('Tampilan Lapangan (Light / Dark Mode)'),
                     const SizedBox(height: 10),
-                    SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(value: ThemeMode.light, label: Text('Terang')),
-                        ButtonSegment(value: ThemeMode.dark, label: Text('Gelap')),
-                        ButtonSegment(value: ThemeMode.system, label: Text('Sistem')),
-                      ],
-                      selected: {ctrl.themeMode},
-                      onSelectionChanged: (set) => ctrl.setThemeMode(set.first),
+                    Semantics(
+                      container: true,
+                      label: 'Pilihan tema tampilan aplikasi',
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final entry in const [
+                            (ThemeMode.light, 'Terang'),
+                            (ThemeMode.dark, 'Gelap'),
+                            (ThemeMode.system, 'Sistem'),
+                          ])
+                            ChoiceChip(
+                              key: Key('theme_chip_${entry.$1.name}'),
+                              label: Text(entry.$2),
+                              selected: ctrl.themeMode == entry.$1,
+                              materialTapTargetSize: MaterialTapTargetSize.padded,
+                              onSelected: (_) => ctrl.setThemeMode(entry.$1),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -356,28 +342,37 @@ class _ChangePinDialogState extends State<_ChangePinDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Ganti PIN Admin'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _oldCtrl,
-            keyboardType: TextInputType.number,
-            obscureText: true,
-            maxLength: 8,
-            decoration: const InputDecoration(labelText: 'PIN Lama'),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _newCtrl,
-            keyboardType: TextInputType.number,
-            obscureText: true,
-            maxLength: 8,
-            decoration: InputDecoration(
-              labelText: 'PIN Baru (4–8 digit)',
-              errorText: _errorText,
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _oldCtrl,
+              keyboardType: TextInputType.number,
+              obscureText: true,
+              maxLength: 8,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'PIN Lama'),
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            TextField(
+              controller: _newCtrl,
+              keyboardType: TextInputType.number,
+              obscureText: true,
+              maxLength: 8,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submitting ? null : _submit(),
+              decoration: const InputDecoration(
+                labelText: 'PIN Baru (4–8 digit)',
+              ),
+            ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 8),
+              LiveErrorText(_errorText!),
+            ],
+          ],
+        ),
       ),
       actions: [
         TextButton(

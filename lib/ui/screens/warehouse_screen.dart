@@ -123,48 +123,53 @@ class _ConservationBanner extends StatelessWidget {
     final fg = isOk ? tokens.success : tokens.danger;
     final bg = isOk ? tokens.successBg : tokens.dangerBg;
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: fg.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            isOk ? Icons.verified_outlined : Icons.error_outline,
-            color: fg,
-            size: 22,
+    return MergeSemantics(
+      child: Semantics(
+        container: true,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: fg.withValues(alpha: 0.4)),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isOk
-                      ? 'Audit Kekekalan Wadah: Seimbang'
-                      : 'Audit Kekekalan Wadah: Selisih Terdeteksi',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: fg,
-                      ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                isOk ? Icons.verified_outlined : Icons.error_outline,
+                color: fg,
+                size: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isOk
+                          ? 'Audit Kekekalan Wadah: Seimbang'
+                          : 'Audit Kekekalan Wadah: Selisih Terdeteksi',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isOk
+                          ? 'Total aset seluruh produk cocok dengan jumlah isi gudang, kosong, di kurir, dan dipinjam pelanggan.'
+                          : report.discrepancies.join('\n'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: fg,
+                          ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  isOk
-                      ? 'Total aset seluruh produk cocok dengan jumlah isi gudang, kosong, di kurir, dan dipinjam pelanggan.'
-                      : report.discrepancies.join('\n'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: fg,
-                      ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -199,32 +204,17 @@ class _ProductWarehouseCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        product.name,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                Text(
+                  product.name,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Isi Ulang ${formatIdr(product.refillPriceIdr)} • Perdana ${formatIdr(product.bundlePriceIdr)}',
-                        style: AppTheme.tabular(
-                          Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: tokens.mutedForeground,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-                const SizedBox(width: 8),
                 StatusBadge(
                   label: isLow ? 'STOK MENIPIS' : 'STOK AMAN',
                   background: isLow ? tokens.warningBg : tokens.successBg,
@@ -234,6 +224,15 @@ class _ProductWarehouseCard extends StatelessWidget {
                       : Icons.check_circle_outline,
                 ),
               ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Isi Ulang ${formatIdr(product.refillPriceIdr)} • Perdana ${formatIdr(product.bundlePriceIdr)}',
+              style: AppTheme.tabular(
+                Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: tokens.mutedForeground,
+                    ),
+              ),
             ),
             const SizedBox(height: 14),
             Wrap(
@@ -268,23 +267,38 @@ class _ProductWarehouseCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                FilledButton.icon(
-                  key: Key('btn_refill_${product.code.code}'),
-                  onPressed: onRefill,
-                  icon: const Icon(Icons.autorenew_outlined, size: 18),
-                  label: const Text('Isi Ulang / Tukar Agen'),
+                Semantics(
+                  button: true,
+                  label: 'Isi Ulang atau Tukar Agen ${product.name}',
+                  excludeSemantics: true,
+                  child: FilledButton.icon(
+                    key: Key('btn_refill_${product.code.code}'),
+                    onPressed: onRefill,
+                    icon: const Icon(Icons.autorenew_outlined, size: 18),
+                    label: const Text('Isi Ulang / Tukar Agen'),
+                  ),
                 ),
-                OutlinedButton.icon(
-                  key: Key('btn_add_asset_${product.code.code}'),
-                  onPressed: onAddAsset,
-                  icon: const Icon(Icons.add_box_outlined, size: 18),
-                  label: const Text('Tambah Aset Wadah'),
+                Semantics(
+                  button: true,
+                  label: 'Tambah Aset Wadah ${product.name}',
+                  excludeSemantics: true,
+                  child: OutlinedButton.icon(
+                    key: Key('btn_add_asset_${product.code.code}'),
+                    onPressed: onAddAsset,
+                    icon: const Icon(Icons.add_box_outlined, size: 18),
+                    label: const Text('Tambah Aset Wadah'),
+                  ),
                 ),
-                OutlinedButton.icon(
-                  key: Key('btn_edit_price_${product.code.code}'),
-                  onPressed: onEditPrice,
-                  icon: const Icon(Icons.sell_outlined, size: 18),
-                  label: const Text('Ubah Harga'),
+                Semantics(
+                  button: true,
+                  label: 'Ubah Harga ${product.name}',
+                  excludeSemantics: true,
+                  child: OutlinedButton.icon(
+                    key: Key('btn_edit_price_${product.code.code}'),
+                    onPressed: onEditPrice,
+                    icon: const Icon(Icons.sell_outlined, size: 18),
+                    label: const Text('Ubah Harga'),
+                  ),
                 ),
               ],
             ),
@@ -341,7 +355,6 @@ class _RefillDialogState extends State<_RefillDialog> {
         _errorText = e.message;
         _submitting = false;
       });
-      showFeedbackSnack(context, e.message, isError: true);
     }
   }
 
@@ -368,14 +381,18 @@ class _RefillDialogState extends State<_RefillDialog> {
               key: const Key('refill_qty_input'),
               controller: _qtyController,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              autofocus: true,
-              decoration: InputDecoration(
+              onSubmitted: (_) => _submitting ? null : _submit(),
+              decoration: const InputDecoration(
                 labelText: 'Jumlah Isi Ulang / Tukar Agen',
                 hintText: 'Contoh: 10',
-                errorText: _errorText,
               ),
             ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 10),
+              LiveErrorText(_errorText!),
+            ],
           ],
         ),
       ),
@@ -445,7 +462,6 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
         _errorText = e.message;
         _submitting = false;
       });
-      showFeedbackSnack(context, e.message, isError: true);
     }
   }
 
@@ -472,12 +488,12 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
               key: const Key('add_asset_qty_input'),
               controller: _qtyController,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              autofocus: true,
-              decoration: InputDecoration(
+              onSubmitted: (_) => _submitting ? null : _submit(),
+              decoration: const InputDecoration(
                 labelText: 'Jumlah Wadah Baru',
                 hintText: 'Contoh: 5',
-                errorText: _errorText,
               ),
             ),
             const SizedBox(height: 12),
@@ -488,24 +504,28 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
                   ),
             ),
             const SizedBox(height: 6),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment<bool>(
-                  value: false,
-                  label: Text('Kosong'),
-                  icon: Icon(Icons.panorama_fish_eye_outlined, size: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Kosong'),
+                  selected: !_asFull,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  onSelected: _submitting ? null : (_) => setState(() => _asFull = false),
                 ),
-                ButtonSegment<bool>(
-                  value: true,
-                  label: Text('Sudah Isi'),
-                  icon: Icon(Icons.inventory_2_outlined, size: 16),
+                ChoiceChip(
+                  label: const Text('Sudah Isi'),
+                  selected: _asFull,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  onSelected: _submitting ? null : (_) => setState(() => _asFull = true),
                 ),
               ],
-              selected: {_asFull},
-              onSelectionChanged: _submitting
-                  ? null
-                  : (selection) => setState(() => _asFull = selection.first),
             ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 10),
+              LiveErrorText(_errorText!),
+            ],
           ],
         ),
       ),

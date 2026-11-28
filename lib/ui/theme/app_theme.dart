@@ -5,6 +5,7 @@ class TirtaGasTokens extends ThemeExtension<TirtaGasTokens> {
     required this.accent,
     required this.onAccent,
     required this.border,
+    required this.controlBorder,
     required this.mutedForeground,
     required this.surfaceContainer,
     required this.success,
@@ -22,6 +23,7 @@ class TirtaGasTokens extends ThemeExtension<TirtaGasTokens> {
   final Color accent;
   final Color onAccent;
   final Color border;
+  final Color controlBorder;
   final Color mutedForeground;
   final Color surfaceContainer;
   final Color success;
@@ -39,13 +41,14 @@ class TirtaGasTokens extends ThemeExtension<TirtaGasTokens> {
     accent: Color(0xFF047857),
     onAccent: Color(0xFFFFFFFF),
     border: Color(0xFFCBD5E1),
+    controlBorder: Color(0xFF64748B),
     mutedForeground: Color(0xFF475569),
     surfaceContainer: Color(0xFFF1F5F9),
     success: Color(0xFF047857),
     successBg: Color(0xFFD1FAE5),
     info: Color(0xFF0369A1),
     infoBg: Color(0xFFE0F2FE),
-    warning: Color(0xFFB45309),
+    warning: Color(0xFF92400E),
     warningBg: Color(0xFFFEF3C7),
     danger: Color(0xFFB91C1C),
     dangerBg: Color(0xFFFEE2E2),
@@ -57,6 +60,7 @@ class TirtaGasTokens extends ThemeExtension<TirtaGasTokens> {
     accent: Color(0xFF34D399),
     onAccent: Color(0xFF022C22),
     border: Color(0xFF334155),
+    controlBorder: Color(0xFF94A3B8),
     mutedForeground: Color(0xFF94A3B8),
     surfaceContainer: Color(0xFF1E293B),
     success: Color(0xFF6EE7B7),
@@ -76,6 +80,7 @@ class TirtaGasTokens extends ThemeExtension<TirtaGasTokens> {
     Color? accent,
     Color? onAccent,
     Color? border,
+    Color? controlBorder,
     Color? mutedForeground,
     Color? surfaceContainer,
     Color? success,
@@ -93,6 +98,7 @@ class TirtaGasTokens extends ThemeExtension<TirtaGasTokens> {
         accent: accent ?? this.accent,
         onAccent: onAccent ?? this.onAccent,
         border: border ?? this.border,
+        controlBorder: controlBorder ?? this.controlBorder,
         mutedForeground: mutedForeground ?? this.mutedForeground,
         surfaceContainer: surfaceContainer ?? this.surfaceContainer,
         success: success ?? this.success,
@@ -114,6 +120,7 @@ class TirtaGasTokens extends ThemeExtension<TirtaGasTokens> {
       accent: Color.lerp(accent, other.accent, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       border: Color.lerp(border, other.border, t)!,
+      controlBorder: Color.lerp(controlBorder, other.controlBorder, t)!,
       mutedForeground: Color.lerp(mutedForeground, other.mutedForeground, t)!,
       surfaceContainer: Color.lerp(surfaceContainer, other.surfaceContainer, t)!,
       success: Color.lerp(success, other.success, t)!,
@@ -175,18 +182,23 @@ class AppTheme {
     required TirtaGasTokens tokens,
   }) {
     final isDark = brightness == Brightness.dark;
+    final navIndicator = isDark ? const Color(0xFF0C4A6E) : const Color(0xFFD1FAE5);
+    final navSelectedFg = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF065F46);
     final scheme = ColorScheme(
       brightness: brightness,
       primary: primary,
       onPrimary: onPrimary,
       secondary: tokens.accent,
       onSecondary: tokens.onAccent,
+      secondaryContainer: navIndicator,
+      onSecondaryContainer: navSelectedFg,
       error: error,
       onError: onError,
       surface: surface,
       onSurface: foreground,
       surfaceContainerHighest: tokens.surfaceContainer,
-      outline: tokens.border,
+      outline: tokens.controlBorder,
+      outlineVariant: tokens.border,
     );
 
     return ThemeData(
@@ -222,7 +234,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          side: BorderSide(color: tokens.border, width: 1.5),
+          side: BorderSide(color: tokens.controlBorder, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       ),
@@ -235,23 +247,33 @@ class AppTheme {
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: tokens.border),
+          borderSide: BorderSide(color: tokens.controlBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: tokens.border),
+          borderSide: BorderSide(color: tokens.controlBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: primary, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 2),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
-        indicatorColor: isDark ? const Color(0xFF0C4A6E) : const Color(0xFFD1FAE5),
-        labelTextStyle: WidgetStateProperty.all(
-          const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
+        indicatorColor: navIndicator,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? navSelectedFg : tokens.mutedForeground,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? navSelectedFg : tokens.mutedForeground,
+          );
+        }),
       ),
       dividerTheme: DividerThemeData(color: tokens.border, thickness: 1),
     );
