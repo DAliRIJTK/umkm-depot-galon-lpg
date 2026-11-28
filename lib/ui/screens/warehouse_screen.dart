@@ -1,0 +1,497 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../domain/models.dart';
+import '../../domain/projector.dart';
+import '../../state/depot_controller.dart';
+import '../theme/app_theme.dart';
+import '../widgets/shared_widgets.dart';
+
+class WarehouseScreen extends StatelessWidget {
+  const WarehouseScreen({super.key, required this.controller});
+
+  final DepotController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final snapshot = controller.snapshot;
+        final conservation = LedgerProjector.verifyConservation(snapshot);
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _ConservationBanner(report: conservation),
+            const SizedBox(height: 16),
+            for (final code in ProductCode.values)
+              if (snapshot.products[code] case final prod?) ...[
+                _ProductWarehouseCard(
+                  key: Key('product_card_${prod.code.code}'),
+                  product: prod,
+                  courierTotal:
+                      snapshot.onCourierFullOf(prod.code) +
+                      snapshot.onCourierEmptyOf(prod.code),
+                  loanedTotal: snapshot.loanedAtCustomersOf(prod.code),
+                  onRefill: () => _handleRefill(context, prod),
+                  onAddAsset: () => _handleAddAsset(context, prod),
+                ),
+                const SizedBox(height: 12),
+              ],
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _handleRefill(
+    BuildContext context,
+    ContainerProduct product,
+  ) async {
+    final unlocked = await showPinUnlockDialog(context, controller);
+    if (!unlocked || !context.mounted) return;
+
+    final qty = await showDialog<int>(
+      context: context,
+      builder: (ctx) => _RefillDialog(
+        controller: controller,
+        product: product,
+      ),
+    );
+    if (qty != null && context.mounted) {
+      showFeedbackSnack(
+        context,
+        'Berhasil isi ulang $qty ${product.name}.',
+      );
+    }
+  }
+
+  Future<void> _handleAddAsset(
+    BuildContext context,
+    ContainerProduct product,
+  ) async {
+    final unlocked = await showPinUnlockDialog(context, controller);
+    if (!unlocked || !context.mounted) return;
+
+    final result = await showDialog<({int qty, bool asFull})>(
+      context: context,
+      builder: (ctx) => _AddAssetDialog(
+        controller: controller,
+        product: product,
+      ),
+    );
+    if (result != null && context.mounted) {
+      final jenis = result.asFull ? 'isi' : 'kosong';
+      showFeedbackSnack(
+        context,
+        'Berhasil tambah ${result.qty} wadah $jenis ${product.name}.',
+      );
+    }
+  }
+}
+
+class _ConservationBanner extends StatelessWidget {
+  const _ConservationBanner({required this.report});
+
+  final ConservationReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTheme.tokensOf(context);
+    final isOk = report.isBalanced;
+    final fg = isOk ? tokens.success : tokens.danger;
+    final bg = isOk ? tokens.successBg : tokens.dangerBg;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: fg.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isOk ? Icons.verified_outlined : Icons.error_outline,
+            color: fg,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isOk
+                      ? 'Audit Kekekalan Wadah: Seimbang'
+                      : 'Audit Kekekalan Wadah: Selisih Terdeteksi',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: fg,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isOk
+                      ? 'Total aset seluruh produk cocok dengan jumlah isi gudang, kosong, di kurir, dan dipinjam pelanggan.'
+                      : report.discrepancies.join('\n'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: fg,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductWarehouseCard extends StatelessWidget {
+  const _ProductWarehouseCard({
+    super.key,
+    required this.product,
+    required this.courierTotal,
+    required this.loanedTotal,
+    required this.onRefill,
+    required this.onAddAsset,
+  });
+
+  final ContainerProduct product;
+  final int courierTotal;
+  final int loanedTotal;
+  final VoidCallback onRefill;
+  final VoidCallback onAddAsset;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTheme.tokensOf(context);
+    final isLow = product.isLowStock;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        product.name,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Isi Ulang ${formatIdr(product.refillPriceIdr)} • Perdana ${formatIdr(product.bundlePriceIdr)}',
+                        style: AppTheme.tabular(
+                          Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: tokens.mutedForeground,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                StatusBadge(
+                  label: isLow ? 'STOK MENIPIS' : 'STOK AMAN',
+                  background: isLow ? tokens.warningBg : tokens.successBg,
+                  foreground: isLow ? tokens.warning : tokens.success,
+                  icon: isLow
+                      ? Icons.warning_amber_rounded
+                      : Icons.check_circle_outline,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                MetricTile(
+                  label: 'Isi Gudang',
+                  value: '${product.fullInStore}',
+                  valueColor: isLow ? tokens.warning : tokens.success,
+                ),
+                MetricTile(
+                  label: 'Kosong',
+                  value: '${product.emptyInStore}',
+                ),
+                MetricTile(
+                  label: 'Di Kurir',
+                  value: '$courierTotal',
+                ),
+                MetricTile(
+                  label: 'Dipinjam',
+                  value: '$loanedTotal',
+                ),
+                MetricTile(
+                  label: 'Total Aset',
+                  value: '${product.totalOwnedAssets}',
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  key: Key('btn_refill_${product.code.code}'),
+                  onPressed: onRefill,
+                  icon: const Icon(Icons.autorenew_outlined, size: 18),
+                  label: const Text('Isi Ulang / Tukar Agen'),
+                ),
+                OutlinedButton.icon(
+                  key: Key('btn_add_asset_${product.code.code}'),
+                  onPressed: onAddAsset,
+                  icon: const Icon(Icons.add_box_outlined, size: 18),
+                  label: const Text('Tambah Aset Wadah'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RefillDialog extends StatefulWidget {
+  const _RefillDialog({
+    required this.controller,
+    required this.product,
+  });
+
+  final DepotController controller;
+  final ContainerProduct product;
+
+  @override
+  State<_RefillDialog> createState() => _RefillDialogState();
+}
+
+class _RefillDialogState extends State<_RefillDialog> {
+  final _qtyController = TextEditingController();
+  String? _errorText;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _qtyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final qty = int.tryParse(_qtyController.text.trim());
+    if (qty == null || qty <= 0) {
+      setState(() => _errorText = 'Masukkan jumlah isi ulang > 0.');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+
+    try {
+      await widget.controller.produceRefill(widget.product.code, qty);
+      if (!mounted) return;
+      Navigator.of(context).pop(qty);
+    } on DomainException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorText = e.message;
+        _submitting = false;
+      });
+      showFeedbackSnack(context, e.message, isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTheme.tokensOf(context);
+    return AlertDialog(
+      title: Text('Isi Ulang ${widget.product.name}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Mengubah wadah kosong di gudang menjadi wadah siap jual. Tersedia: ${widget.product.emptyInStore} wadah kosong.',
+              style: AppTheme.tabular(
+                Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: tokens.mutedForeground,
+                    ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('refill_qty_input'),
+              controller: _qtyController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Jumlah Isi Ulang / Tukar Agen',
+                hintText: 'Contoh: 10',
+                errorText: _errorText,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          key: const Key('refill_submit_button'),
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddAssetDialog extends StatefulWidget {
+  const _AddAssetDialog({
+    required this.controller,
+    required this.product,
+  });
+
+  final DepotController controller;
+  final ContainerProduct product;
+
+  @override
+  State<_AddAssetDialog> createState() => _AddAssetDialogState();
+}
+
+class _AddAssetDialogState extends State<_AddAssetDialog> {
+  final _qtyController = TextEditingController();
+  bool _asFull = false;
+  String? _errorText;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _qtyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final qty = int.tryParse(_qtyController.text.trim());
+    if (qty == null || qty <= 0) {
+      setState(() => _errorText = 'Masukkan jumlah wadah > 0.');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+
+    try {
+      await widget.controller.addContainerAsset(
+        widget.product.code,
+        qty,
+        asFull: _asFull,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop((qty: qty, asFull: _asFull));
+    } on DomainException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorText = e.message;
+        _submitting = false;
+      });
+      showFeedbackSnack(context, e.message, isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTheme.tokensOf(context);
+    return AlertDialog(
+      title: Text('Tambah Aset ${widget.product.name}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Total aset terdaftar saat ini: ${widget.product.totalOwnedAssets} wadah.',
+              style: AppTheme.tabular(
+                Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: tokens.mutedForeground,
+                    ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('add_asset_qty_input'),
+              controller: _qtyController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Jumlah Wadah Baru',
+                hintText: 'Contoh: 5',
+                errorText: _errorText,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Kondisi Awal di Gudang',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: tokens.mutedForeground,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text('Kosong'),
+                  icon: Icon(Icons.panorama_fish_eye_outlined, size: 16),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text('Sudah Isi'),
+                  icon: Icon(Icons.inventory_2_outlined, size: 16),
+                ),
+              ],
+              selected: {_asFull},
+              onSelectionChanged: _submitting
+                  ? null
+                  : (selection) => setState(() => _asFull = selection.first),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          key: const Key('add_asset_submit_button'),
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Tambah Aset'),
+        ),
+      ],
+    );
+  }
+}
