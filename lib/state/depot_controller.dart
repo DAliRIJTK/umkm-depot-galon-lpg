@@ -376,7 +376,7 @@ class DepotController extends ChangeNotifier {
 
   String _nextUid() {
     _idCounter++;
-    return '${_clock().millisecondsSinceEpoch}-$_idCounter';
+    return 's${_snapshot.lastSeq + 1}-${_clock().millisecondsSinceEpoch}-$_idCounter';
   }
 
   Future<void> _enqueue(Future<void> Function() action) {
