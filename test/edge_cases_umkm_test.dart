@@ -241,5 +241,71 @@ void main() {
       expect(await ctrl.unlockAdmin('281126'), isFalse);
       expect(await ctrl.unlockAdmin('654321'), isTrue);
     });
+
+    test('updates product pricing under Admin PIN and rejects invalid pricing or malformed WAL lines cleanly', () async {
+      final tempDir = await Directory.systemTemp.createTemp('tirtagas_p2_');
+      try {
+        final repo = NdjsonWalRepository(directoryPath: tempDir.path);
+        final ctrl = DepotController(repository: repo);
+        await ctrl.initializeWithDemoIfEmpty(adminPin: '281126');
+
+        // Locked admin cannot update price
+        await expectLater(
+          ctrl.updateProductPricing(
+            productCode: ProductCode.galon19L,
+            refillPriceIdr: 7000,
+            bundlePriceIdr: 50000,
+            emptyDepositIdr: 43000,
+          ),
+          throwsA(isA<AuthException>()),
+        );
+
+        await ctrl.unlockAdmin('281126');
+        // Non-positive price rejected
+        await expectLater(
+          ctrl.updateProductPricing(
+            productCode: ProductCode.galon19L,
+            refillPriceIdr: 0,
+            bundlePriceIdr: 50000,
+            emptyDepositIdr: 43000,
+          ),
+          throwsA(isA<ValidationException>()),
+        );
+
+        await ctrl.updateProductPricing(
+          productCode: ProductCode.galon19L,
+          refillPriceIdr: 7000,
+          bundlePriceIdr: 50000,
+          emptyDepositIdr: 43000,
+        );
+        expect(ctrl.snapshot.products[ProductCode.galon19L]!.refillPriceIdr, equals(7000));
+
+        // Strict SaleMode check: refillTukar with emptyReturnedQty < qty rejected
+        final trp1 = ctrl.snapshot.manifests.values.firstWhere((m) => m.manifestCode == 'TRP-001');
+        await expectLater(
+          ctrl.recordDelivery(
+            manifestId: trp1.id,
+            customerId: 'cust-mba-sari',
+            productCode: ProductCode.galon19L,
+            saleMode: SaleMode.refillTukar,
+            qty: 2,
+            emptyReturnedQty: 1,
+            paymentMethod: PaymentMethod.tunai,
+          ),
+          throwsA(isA<ValidationException>()),
+        );
+
+        // Append corrupted non-JSON line to disk WAL -> verifyWalIntegrity returns isValid=false without throwing
+        final walFile = File('${tempDir.path}${Platform.pathSeparator}tirtagas.wal.ndjson');
+        await walFile.writeAsString('{BROKEN_JSON\n', mode: FileMode.append, flush: true);
+        final verifyRes = await ctrl.verifyWalIntegrity();
+        expect(verifyRes.isValid, isFalse);
+        expect(verifyRes.brokenAtSeq, isNotNull);
+      } finally {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    });
   });
 }

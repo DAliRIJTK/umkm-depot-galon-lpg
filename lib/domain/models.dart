@@ -147,6 +147,7 @@ abstract final class WalEventType {
   static const depotInitialized = 'DEPOT_INITIALIZED';
   static const stockAssetAdded = 'STOCK_ASSET_ADDED';
   static const refillProduced = 'REFILL_PRODUCED';
+  static const productPriceUpdated = 'PRODUCT_PRICE_UPDATED';
   static const customerUpserted = 'CUSTOMER_UPSERTED';
   static const manifestCreated = 'MANIFEST_CREATED';
   static const manifestDispatched = 'MANIFEST_DISPATCHED';
@@ -839,4 +840,45 @@ String normalizePhone(String raw) {
     throw const ValidationException('Nomor HP harus diawali 0 dan terdiri dari 9–15 digit angka.');
   }
   return normalized;
+}
+
+class OrderPaymentTotals {
+  const OrderPaymentTotals({
+    this.tunaiIdr = 0,
+    this.qrisIdr = 0,
+    this.transferIdr = 0,
+    this.piutangIdr = 0,
+  });
+
+  final int tunaiIdr;
+  final int qrisIdr;
+  final int transferIdr;
+  final int piutangIdr;
+
+  int get totalPaidIdr => tunaiIdr + qrisIdr + transferIdr;
+}
+
+OrderPaymentTotals summarizeOrderPayments(Iterable<DeliveryOrder> orders) {
+  var tunai = 0;
+  var qris = 0;
+  var transfer = 0;
+  var piutang = 0;
+  for (final order in orders) {
+    switch (order.paymentMethod) {
+      case PaymentMethod.tunai:
+        tunai += order.paidIdr;
+      case PaymentMethod.qris:
+        qris += order.paidIdr;
+      case PaymentMethod.transfer:
+        transfer += order.paidIdr;
+      case PaymentMethod.piutang:
+        piutang += order.debtAddedIdr;
+    }
+  }
+  return OrderPaymentTotals(
+    tunaiIdr: tunai,
+    qrisIdr: qris,
+    transferIdr: transfer,
+    piutangIdr: piutang,
+  );
 }

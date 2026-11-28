@@ -57,8 +57,10 @@ rules_version = '2';
 // 5. Collection: depots/{depotId}/customers
 //    Document ID: {customerId} (1..128 chars)
 //    Fields:
+//      - id: string (optional, 1..128 chars, == {customerId})
 //      - name: string (required, 1..100 chars)
 //      - phone: string (required, 1..30 chars)
+//      - addressNote: string (optional, 0..200 chars)
 //      - kind: string (required, 'WARUNG' | 'RUMAH_TANGGA')
 //      - creditLimitIdr: int (required, >= 0, <= 1000000000; immutable for KURIR, 0 on KURIR create)
 //      - debtIdr: int (required, >= 0, <= 1000000000)
@@ -69,14 +71,16 @@ rules_version = '2';
 // 6. Collection: depots/{depotId}/manifests
 //    Document ID: {manifestId} (1..128 chars)
 //    Fields:
+//      - id: string (optional, 1..128 chars, == {manifestId})
 //      - manifestCode: string (required, 1..40 chars, immutable)
-//      - courierUid: string (required, 1..128 chars, immutable for KURIR / after DRAFT_MUAT)
+//      - courierUid: string (optional, 1..128 chars, immutable for KURIR / after DRAFT_MUAT)
 //      - courierName: string (required, 1..100 chars, immutable for KURIR / after DRAFT_MUAT)
+//      - courierPhone: string (optional, 1..30 chars, immutable for KURIR / after DRAFT_MUAT)
 //      - status: string (required, 'DRAFT_MUAT' | 'DI_JALAN' | 'SETOR_REKON' | 'TUTUP_SHIFT' | 'DIBATALKAN')
 //        Transitions:
-//          DRAFT_MUAT  -> DRAFT_MUAT | DI_JALAN | DIBATALKAN (ADMIN only for cancel)
-//          DI_JALAN    -> DI_JALAN | SETOR_REKON | DIBATALKAN (ADMIN only for cancel)
-//          SETOR_REKON -> SETOR_REKON | TUTUP_SHIFT | DIBATALKAN (ADMIN only for close/cancel)
+//          DRAFT_MUAT  -> DRAFT_MUAT | DI_JALAN | DIBATALKAN (ADMIN or allowed KURIR)
+//          DI_JALAN    -> DI_JALAN | SETOR_REKON (DIBATALKAN denied after dispatch)
+//          SETOR_REKON -> SETOR_REKON | TUTUP_SHIFT (TUTUP_SHIFT is ADMIN only)
 //          TUTUP_SHIFT -> IMMUTABLE (no updates allowed)
 //          DIBATALKAN  -> IMMUTABLE (no updates allowed)
 //      - loadedQty: map<productCode, int >= 0 <= 100000> (required, immutable for KURIR / after DRAFT_MUAT)
@@ -86,17 +90,22 @@ rules_version = '2';
 //      - reportedQrisIdr: int (required, >= 0, <= 1000000000)
 //      - reportedTransferIdr: int (required, >= 0, <= 1000000000)
 //      - createdAt: timestamp | ISO-8601 string (optional, immutable)
-//      - updatedAt: timestamp | ISO-8601 string (optional)
+//      - dispatchedAt: timestamp | ISO-8601 string | null (optional)
+//      - closedAt: timestamp | ISO-8601 string | null (optional)
+//      - updatedAt: timestamp | ISO-8601 string | null (optional)
 //
 // 7. Collection: depots/{depotId}/manifests/{manifestId}/deliveries (Append-only)
 //    Document ID: {deliveryId} (1..128 chars)
 //    Fields:
+//      - id: string (optional, 1..128 chars, == {deliveryId})
 //      - manifestId: string (required, == {manifestId})
 //      - customerId: string (required, 1..128 chars)
+//      - customerNameSnapshot: string (optional, 1..100 chars)
 //      - productCode: string (required, 'GALON_19L' | 'LPG_3KG' | 'LPG_5_5KG' | 'LPG_12KG')
 //      - saleMode: string (required, 'REFILL_TUKAR' | 'PINJAM_WADAH' | 'BELI_PERDANA')
 //      - qty: int (required, > 0, <= 10000)
 //      - emptyReturnedQty: int (required, >= 0, <= 10000)
+//      - unitPriceIdr: int (optional, > 0, <= 100000000)
 //      - totalIdr: int (required, > 0, <= 1000000000)
 //      - paidIdr: int (required, >= 0, <= 1000000000)
 //      - debtAddedIdr: int (required, >= 0, <= 1000000000; paidIdr + debtAddedIdr == totalIdr)
@@ -110,10 +119,11 @@ rules_version = '2';
 //      - eventId: string (required, 1..128 chars)
 //      - eventType: string (required, 1..64 chars)
 //      - actorRole: string (required, 'ADMIN' | 'KURIR'; 'ADMIN' requires ADMIN caller)
-//      - actorUid: string (required, == request.auth.uid)
+//      - actorUid: string (optional, == request.auth.uid when present)
 //      - prevHash: string (required, 0..128 chars)
 //      - hash: string (required, 1..128 chars)
 //      - occurredAt: timestamp | ISO-8601 string (required)
+//      - payload: map (optional, <= 32 keys)
 //      - payloadJson: string (optional, <= 16384 chars)
 //      - manifestId: string (optional, 1..128 chars)
 //      - deviceId: string (optional, 1..128 chars)
@@ -121,6 +131,10 @@ rules_version = '2';
 // 9. Collection: depots/{depotId}/sync_outbox
 //    Document ID: {seq} (1..128 chars)
 //    Fields:
+//      - eventSeq: int (optional, > 0, <= 1000000000)
+//      - collectionPath: string (optional, 1..256 chars)
+//      - docId: string (optional, 1..128 chars)
+//      - queuedAt: timestamp | ISO-8601 string (optional)
 //      - seq: int (optional, > 0, <= 1000000000)
 //      - eventId: string (optional, 1..128 chars)
 //      - eventType: string (optional, 1..64 chars)
@@ -216,6 +230,10 @@ service cloud.firestore {
 
     function isOptionalTimestampOrDateString(data, field) {
       return !(field in data) || isTimestampOrDateString(data[field]);
+    }
+
+    function isNullableTimestampOrDateString(data, field) {
+      return !(field in data) || data[field] == null || isTimestampOrDateString(data[field]);
     }
 
     function isValidList(list, maxSize) {
@@ -430,17 +448,19 @@ service cloud.firestore {
              isOptionalTimestampOrDateString(data, 'updatedAt');
     }
 
-    function isValidCustomer(data) {
+    function isValidCustomer(data, customerId) {
       return hasRequiredFields([
                'name', 'phone', 'kind', 'creditLimitIdr',
                'debtIdr', 'loanedContainers'
              ]) &&
              hasOnlyAllowedFields([
-               'name', 'phone', 'kind', 'creditLimitIdr',
+               'id', 'name', 'phone', 'addressNote', 'kind', 'creditLimitIdr',
                'debtIdr', 'loanedContainers', 'createdAt', 'updatedAt'
              ]) &&
+             (!('id' in data) || (isBoundedString(data.id, 1, 128) && data.id == customerId)) &&
              isBoundedString(data.name, 1, 100) &&
              isBoundedString(data.phone, 1, 30) &&
+             (!('addressNote' in data) || isBoundedString(data.addressNote, 0, 200)) &&
              data.kind is string &&
              data.kind in ['WARUNG', 'RUMAH_TANGGA'] &&
              isBoundedInt(data.creditLimitIdr, 0, 1000000000) &&
@@ -450,21 +470,23 @@ service cloud.firestore {
              isOptionalTimestampOrDateString(data, 'updatedAt');
     }
 
-    function isValidManifest(data) {
+    function isValidManifest(data, manifestId) {
       return hasRequiredFields([
-               'manifestCode', 'courierUid', 'courierName', 'status',
+               'manifestCode', 'courierName', 'status',
                'loadedQty', 'remainingFullQty', 'collectedEmptyQty',
                'reportedCashIdr', 'reportedQrisIdr', 'reportedTransferIdr'
              ]) &&
              hasOnlyAllowedFields([
-               'manifestCode', 'courierUid', 'courierName', 'status',
-               'loadedQty', 'remainingFullQty', 'collectedEmptyQty',
+               'id', 'manifestCode', 'courierUid', 'courierName', 'courierPhone',
+               'status', 'loadedQty', 'remainingFullQty', 'collectedEmptyQty',
                'reportedCashIdr', 'reportedQrisIdr', 'reportedTransferIdr',
-               'createdAt', 'updatedAt'
+               'createdAt', 'dispatchedAt', 'closedAt', 'updatedAt'
              ]) &&
+             (!('id' in data) || (isBoundedString(data.id, 1, 128) && data.id == manifestId)) &&
              isBoundedString(data.manifestCode, 1, 40) &&
-             isValidUid(data.courierUid) &&
+             (!('courierUid' in data) || isValidUid(data.courierUid)) &&
              isBoundedString(data.courierName, 1, 100) &&
+             (!('courierPhone' in data) || isBoundedString(data.courierPhone, 1, 30)) &&
              data.status is string &&
              data.status in ['DRAFT_MUAT', 'DI_JALAN', 'SETOR_REKON', 'TUTUP_SHIFT', 'DIBATALKAN'] &&
              isValidContainerQtyMap(data.loadedQty) &&
@@ -474,46 +496,53 @@ service cloud.firestore {
              isBoundedInt(data.reportedQrisIdr, 0, 1000000000) &&
              isBoundedInt(data.reportedTransferIdr, 0, 1000000000) &&
              isOptionalTimestampOrDateString(data, 'createdAt') &&
-             isOptionalTimestampOrDateString(data, 'updatedAt');
+             isNullableTimestampOrDateString(data, 'dispatchedAt') &&
+             isNullableTimestampOrDateString(data, 'closedAt') &&
+             isNullableTimestampOrDateString(data, 'updatedAt');
     }
 
     function isValidManifestTransition(prevStatus, nextStatus, isAdminCaller) {
       return !(prevStatus in ['TUTUP_SHIFT', 'DIBATALKAN']) &&
              (
-               (prevStatus == 'DRAFT_MUAT' && (
-                 nextStatus in ['DRAFT_MUAT', 'DI_JALAN'] ||
-                 (nextStatus == 'DIBATALKAN' && isAdminCaller)
-               )) ||
-               (prevStatus == 'DI_JALAN' && (
-                 nextStatus in ['DI_JALAN', 'SETOR_REKON'] ||
-                 (nextStatus == 'DIBATALKAN' && isAdminCaller)
-               )) ||
+               (prevStatus == 'DRAFT_MUAT' &&
+                 nextStatus in ['DRAFT_MUAT', 'DI_JALAN', 'DIBATALKAN']) ||
+               (prevStatus == 'DI_JALAN' &&
+                 nextStatus in ['DI_JALAN', 'SETOR_REKON']) ||
                (prevStatus == 'SETOR_REKON' && (
                  nextStatus == 'SETOR_REKON' ||
-                 (nextStatus in ['TUTUP_SHIFT', 'DIBATALKAN'] && isAdminCaller)
+                 (nextStatus == 'TUTUP_SHIFT' && isAdminCaller)
                ))
              );
     }
 
-    function isValidDelivery(data, manifestId) {
+    function isCourierAllowedOnManifest(manifestData) {
+      return ('courierUid' in manifestData && manifestData.courierUid == request.auth.uid) ||
+             (!('courierUid' in manifestData) && manifestData.status in ['DRAFT_MUAT', 'DI_JALAN']);
+    }
+
+    function isValidDelivery(data, manifestId, deliveryId) {
       return hasRequiredFields([
                'manifestId', 'customerId', 'productCode', 'saleMode',
                'qty', 'emptyReturnedQty', 'totalIdr', 'paidIdr',
                'debtAddedIdr', 'paymentMethod'
              ]) &&
              hasOnlyAllowedFields([
-               'manifestId', 'customerId', 'productCode', 'saleMode',
-               'qty', 'emptyReturnedQty', 'totalIdr', 'paidIdr',
-               'debtAddedIdr', 'paymentMethod', 'createdAt'
+               'id', 'manifestId', 'customerId', 'customerNameSnapshot',
+               'productCode', 'saleMode', 'qty', 'emptyReturnedQty',
+               'unitPriceIdr', 'totalIdr', 'paidIdr', 'debtAddedIdr',
+               'paymentMethod', 'createdAt'
              ]) &&
+             (!('id' in data) || (isBoundedString(data.id, 1, 128) && data.id == deliveryId)) &&
              isBoundedString(data.manifestId, 1, 128) &&
              data.manifestId == manifestId &&
              isBoundedString(data.customerId, 1, 128) &&
+             (!('customerNameSnapshot' in data) || isBoundedString(data.customerNameSnapshot, 1, 100)) &&
              isValidProductCode(data.productCode) &&
              data.saleMode is string &&
              data.saleMode in ['REFILL_TUKAR', 'PINJAM_WADAH', 'BELI_PERDANA'] &&
              isBoundedInt(data.qty, 1, 10000) &&
              isBoundedInt(data.emptyReturnedQty, 0, 10000) &&
+             (!('unitPriceIdr' in data) || isBoundedInt(data.unitPriceIdr, 1, 100000000)) &&
              isBoundedInt(data.totalIdr, 1, 1000000000) &&
              isBoundedInt(data.paidIdr, 0, 1000000000) &&
              isBoundedInt(data.debtAddedIdr, 0, 1000000000) &&
@@ -530,19 +559,21 @@ service cloud.firestore {
              get(mPath).data.status == 'DI_JALAN' &&
              (
                isDepotAdmin(depotId) ||
-               (isDepotCourier(depotId) && get(mPath).data.courierUid == request.auth.uid)
+               (isDepotCourier(depotId) &&
+                (!('courierUid' in get(mPath).data) ||
+                 get(mPath).data.courierUid == request.auth.uid))
              );
     }
 
     function isValidWalEvent(data, depotId) {
       return hasRequiredFields([
                'seq', 'eventId', 'eventType', 'actorRole',
-               'actorUid', 'prevHash', 'hash', 'occurredAt'
+               'prevHash', 'hash', 'occurredAt'
              ]) &&
              hasOnlyAllowedFields([
                'seq', 'eventId', 'eventType', 'actorRole',
                'actorUid', 'prevHash', 'hash', 'occurredAt',
-               'payloadJson', 'manifestId', 'deviceId'
+               'payload', 'payloadJson', 'manifestId', 'deviceId'
              ]) &&
              isBoundedInt(data.seq, 1, 1000000000) &&
              isBoundedString(data.eventId, 1, 128) &&
@@ -550,11 +581,11 @@ service cloud.firestore {
              data.actorRole is string &&
              data.actorRole in ['ADMIN', 'KURIR'] &&
              (data.actorRole != 'ADMIN' || isDepotAdmin(depotId)) &&
-             isValidUid(data.actorUid) &&
-             data.actorUid == request.auth.uid &&
+             (!('actorUid' in data) || (isValidUid(data.actorUid) && data.actorUid == request.auth.uid)) &&
              isBoundedString(data.prevHash, 0, 128) &&
              isBoundedString(data.hash, 1, 128) &&
              isTimestampOrDateString(data.occurredAt) &&
+             (!('payload' in data) || (data.payload is map && data.payload.keys().size() <= 32)) &&
              (!('payloadJson' in data) || isBoundedString(data.payloadJson, 0, 16384)) &&
              (!('manifestId' in data) || isBoundedString(data.manifestId, 1, 128)) &&
              (!('deviceId' in data) || isBoundedString(data.deviceId, 1, 128));
@@ -563,11 +594,16 @@ service cloud.firestore {
     function isValidSyncOutbox(data) {
       return data.keys().size() >= 1 &&
              hasOnlyAllowedFields([
+               'eventSeq', 'collectionPath', 'docId', 'queuedAt',
                'seq', 'eventId', 'eventType', 'actorUid',
                'status', 'acked', 'ackedAt', 'ackedByUid',
                'payloadJson', 'retryCount', 'attempts', 'lastError',
                'createdAt', 'updatedAt', 'occurredAt'
              ]) &&
+             (!('eventSeq' in data) || isBoundedInt(data.eventSeq, 1, 1000000000)) &&
+             (!('collectionPath' in data) || isBoundedString(data.collectionPath, 1, 256)) &&
+             (!('docId' in data) || isBoundedString(data.docId, 1, 128)) &&
+             isOptionalTimestampOrDateString(data, 'queuedAt') &&
              (!('seq' in data) || isBoundedInt(data.seq, 1, 1000000000)) &&
              (!('eventId' in data) || isBoundedString(data.eventId, 1, 128)) &&
              (!('eventType' in data) || isBoundedString(data.eventType, 1, 64)) &&
@@ -616,7 +652,11 @@ service cloud.firestore {
       allow list: if isAuthenticated() &&
                      (
                        resource.data.ownerUid == request.auth.uid ||
-                       request.auth.uid in resource.data.staffUids
+                       (
+                         'staffUids' in resource.data &&
+                         resource.data.staffUids is list &&
+                         request.auth.uid in resource.data.staffUids
+                       )
                      );
 
       allow create: if isAuthenticated() &&
@@ -703,7 +743,7 @@ service cloud.firestore {
 
         allow create: if isDepotMember(depotId) &&
                          isBoundedString(customerId, 1, 128) &&
-                         isValidCustomer(request.resource.data) &&
+                         isValidCustomer(request.resource.data, customerId) &&
                          (
                            isDepotAdmin(depotId) ||
                            (
@@ -715,7 +755,7 @@ service cloud.firestore {
                          );
 
         allow update: if isDepotMember(depotId) &&
-                         isValidCustomer(request.resource.data) &&
+                         isValidCustomer(request.resource.data, customerId) &&
                          areImmutableFieldsUnchanged(['createdAt']) &&
                          (
                            isDepotAdmin(depotId) ||
@@ -738,13 +778,24 @@ service cloud.firestore {
       match /manifests/{manifestId} {
         allow read: if isDepotMember(depotId);
 
-        allow create: if isDepotAdmin(depotId) &&
+        allow create: if isDepotMember(depotId) &&
                          isBoundedString(manifestId, 1, 128) &&
-                         isValidManifest(request.resource.data) &&
-                         request.resource.data.status in ['DRAFT_MUAT', 'DI_JALAN'];
+                         isValidManifest(request.resource.data, manifestId) &&
+                         (
+                           (
+                             isDepotAdmin(depotId) &&
+                             request.resource.data.status in ['DRAFT_MUAT', 'DI_JALAN']
+                           ) ||
+                           (
+                             isDepotCourier(depotId) &&
+                             request.resource.data.status == 'DRAFT_MUAT' &&
+                             (!('courierUid' in request.resource.data) ||
+                              request.resource.data.courierUid == request.auth.uid)
+                           )
+                         );
 
         allow update: if isDepotMember(depotId) &&
-                         isValidManifest(request.resource.data) &&
+                         isValidManifest(request.resource.data, manifestId) &&
                          areImmutableFieldsUnchanged(['manifestCode', 'createdAt']) &&
                          (
                            (
@@ -752,14 +803,14 @@ service cloud.firestore {
                              isValidManifestTransition(resource.data.status, request.resource.data.status, true) &&
                              (
                                resource.data.status == 'DRAFT_MUAT' ||
-                               areImmutableFieldsUnchanged(['courierUid', 'courierName', 'loadedQty'])
+                               areImmutableFieldsUnchanged(['courierUid', 'courierName', 'courierPhone', 'loadedQty'])
                              )
                            ) ||
                            (
                              isDepotCourier(depotId) &&
-                             resource.data.courierUid == request.auth.uid &&
+                             isCourierAllowedOnManifest(resource.data) &&
                              isValidManifestTransition(resource.data.status, request.resource.data.status, false) &&
-                             areImmutableFieldsUnchanged(['courierUid', 'courierName', 'loadedQty'])
+                             areImmutableFieldsUnchanged(['courierUid', 'courierName', 'courierPhone', 'loadedQty'])
                            )
                          );
 
@@ -773,7 +824,7 @@ service cloud.firestore {
 
           allow create: if isActiveManifestWritableForDelivery(depotId, manifestId) &&
                            isBoundedString(deliveryId, 1, 128) &&
-                           isValidDelivery(request.resource.data, manifestId);
+                           isValidDelivery(request.resource.data, manifestId, deliveryId);
 
           allow update, delete: if false;
         }

@@ -156,74 +156,103 @@ Future<bool> showPinUnlockDialog(
   DepotController controller,
 ) async {
   if (controller.isAdminUnlocked) return true;
-  final pinCtrl = TextEditingController();
-  String? errorText;
-
   final unlocked = await showDialog<bool>(
     context: context,
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (ctx, setState) {
-          return AlertDialog(
-            title: const Text('Buka Kunci Mode Admin'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Masukkan PIN Pemilik/Admin (4–8 digit) untuk melanjutkan aksi sensitif.',
-                  style: TextStyle(fontSize: 13),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('admin_pin_input'),
-                  controller: pinCtrl,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  maxLength: 8,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: 'PIN Admin',
-                    errorText: errorText,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Batal'),
-              ),
-              FilledButton(
-                key: const Key('admin_pin_submit'),
-                onPressed: () async {
-                  final raw = pinCtrl.text.trim();
-                  if (!RegExp(r'^[0-9]{4,8}$').hasMatch(raw)) {
-                    setState(() => errorText = 'PIN harus 4–8 digit angka.');
-                    return;
-                  }
-                  try {
-                    final ok = await controller.unlockAdmin(raw);
-                    if (!ctx.mounted) return;
-                    if (ok) {
-                      Navigator.of(ctx).pop(true);
-                    } else {
-                      setState(
-                        () => errorText =
-                            'PIN salah (percobaan ${controller.failedPinAttempts}/5).',
-                      );
-                    }
-                  } on DomainException catch (e) {
-                    setState(() => errorText = e.message);
-                  }
-                },
-                child: const Text('Buka Kunci'),
-              ),
-            ],
-          );
-        },
-      );
-    },
+    builder: (_) => _PinUnlockDialog(controller: controller),
   );
   return unlocked ?? false;
+}
+
+class _PinUnlockDialog extends StatefulWidget {
+  const _PinUnlockDialog({required this.controller});
+
+  final DepotController controller;
+
+  @override
+  State<_PinUnlockDialog> createState() => _PinUnlockDialogState();
+}
+
+class _PinUnlockDialogState extends State<_PinUnlockDialog> {
+  final _pinCtrl = TextEditingController();
+  String? _errorText;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final raw = _pinCtrl.text.trim();
+    if (!RegExp(r'^[0-9]{4,8}$').hasMatch(raw)) {
+      setState(() => _errorText = 'PIN harus 4–8 digit angka.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+    try {
+      final ok = await widget.controller.unlockAdmin(raw);
+      if (!mounted) return;
+      if (ok) {
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() {
+          _submitting = false;
+          _errorText =
+              'PIN salah (percobaan ${widget.controller.failedPinAttempts}/5).';
+        });
+      }
+    } on DomainException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = e.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Buka Kunci Mode Admin'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Masukkan PIN Pemilik/Admin (4–8 digit) untuk melanjutkan aksi sensitif.',
+            style: TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('admin_pin_input'),
+            controller: _pinCtrl,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 8,
+            autofocus: true,
+            onSubmitted: (_) => _submitting ? null : _submit(),
+            decoration: InputDecoration(
+              labelText: 'PIN Admin',
+              errorText: _errorText,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          key: const Key('admin_pin_submit'),
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Buka Kunci'),
+        ),
+      ],
+    );
+  }
 }

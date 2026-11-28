@@ -69,13 +69,21 @@ class DepotController extends ChangeNotifier {
     });
   }
 
-  Future<bool> unlockAdmin(String pin) async {
-    final ok = _pinRateLimiter.attemptVerify(pin, _snapshot.config.pinRecord);
-    if (ok) {
-      _isAdminUnlocked = true;
-    }
-    notifyListeners();
-    return ok;
+  Future<bool> unlockAdmin(String pin) {
+    late bool ok;
+    return _enqueue(() async {
+      try {
+        ok = _pinRateLimiter.attemptVerify(pin, _snapshot.config.pinRecord);
+        if (ok) {
+          _isAdminUnlocked = true;
+        }
+      } on AuthException {
+        _isAdminUnlocked = false;
+        notifyListeners();
+        rethrow;
+      }
+      notifyListeners();
+    }).then((_) => ok);
   }
 
   void lockAdmin() {
@@ -95,8 +103,18 @@ class DepotController extends ChangeNotifier {
   }) {
     return _enqueue(() async {
       _requireAdmin();
-      final verified = _pinRateLimiter.attemptVerify(oldPin, _snapshot.config.pinRecord);
+      bool verified;
+      try {
+        verified = _pinRateLimiter.attemptVerify(oldPin, _snapshot.config.pinRecord);
+      } on AuthException {
+        _isAdminUnlocked = false;
+        notifyListeners();
+        rethrow;
+      }
       if (!verified) {
+        if (_pinRateLimiter.isLocked) {
+          _isAdminUnlocked = false;
+        }
         notifyListeners();
         throw const AuthException('PIN lama tidak cocok.');
       }
@@ -105,6 +123,27 @@ class DepotController extends ChangeNotifier {
         WalEventType.adminPinChanged,
         ActorRole.admin,
         {'pinRecord': newRecord.toJson()},
+      );
+    });
+  }
+
+  Future<void> updateProductPricing({
+    required ProductCode productCode,
+    required int refillPriceIdr,
+    required int bundlePriceIdr,
+    required int emptyDepositIdr,
+  }) {
+    return _enqueue(() async {
+      _requireAdmin();
+      await _appendAndProject(
+        WalEventType.productPriceUpdated,
+        ActorRole.admin,
+        {
+          'productCode': productCode.code,
+          'refillPriceIdr': refillPriceIdr,
+          'bundlePriceIdr': bundlePriceIdr,
+          'emptyDepositIdr': emptyDepositIdr,
+        },
       );
     });
   }
@@ -320,9 +359,11 @@ class DepotController extends ChangeNotifier {
     });
   }
 
-  Future<WalVerificationResult> verifyWalIntegrity() async {
-    final loaded = await repository.loadEvents();
-    return WalHashChain.verifyChain(loaded);
+  Future<WalVerificationResult> verifyWalIntegrity() {
+    late WalVerificationResult result;
+    return _enqueue(() async {
+      result = await repository.verifyIntegrity();
+    }).then((_) => result);
   }
 
   Future<void> flushOutboxDemo() {
@@ -358,6 +399,9 @@ class DepotController extends ChangeNotifier {
     }
 
     await repository.appendEvent(event);
+    _events = [..._events, event];
+    _snapshot = candidateSnapshot;
+
     final outboxEntry = SyncOutboxEntry(
       eventSeq: event.seq,
       collectionPath: 'depots/${_snapshot.config.depotId}/wal_events',
@@ -366,10 +410,7 @@ class DepotController extends ChangeNotifier {
       queuedAt: event.occurredAt,
     );
     await repository.appendOutbox(outboxEntry);
-
-    _events = [..._events, event];
     _outbox = [..._outbox, outboxEntry];
-    _snapshot = candidateSnapshot;
     await repository.writeCheckpoint(_snapshot);
     notifyListeners();
   }

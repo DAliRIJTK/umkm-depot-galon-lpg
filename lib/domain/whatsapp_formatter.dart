@@ -28,28 +28,13 @@ class WhatsappFormatter {
     required CourierManifest manifest,
     required List<DeliveryOrder> orders,
   }) {
-    var totalCash = 0;
-    var totalQris = 0;
-    var totalTransfer = 0;
-    var totalDebt = 0;
-    for (final o in orders) {
-      switch (o.paymentMethod) {
-        case PaymentMethod.tunai:
-          totalCash += o.paidIdr;
-        case PaymentMethod.qris:
-          totalQris += o.paidIdr;
-        case PaymentMethod.transfer:
-          totalTransfer += o.paidIdr;
-        case PaymentMethod.piutang:
-          totalDebt += o.debtAddedIdr;
-      }
-    }
+    final totals = summarizeOrderPayments(orders);
     return [
       '*$depotName — Ringkasan ${manifest.manifestCode}*',
       'Kurir: ${manifest.courierName} (${manifest.status.label})',
       'Jumlah Antar: ${orders.length} transaksi',
-      'Tunai: ${formatIdr(totalCash)} | QRIS: ${formatIdr(totalQris)} | Transfer: ${formatIdr(totalTransfer)}',
-      'Piutang Baru: ${formatIdr(totalDebt)}',
+      'Tunai: ${formatIdr(totals.tunaiIdr)} | QRIS: ${formatIdr(totals.qrisIdr)} | Transfer: ${formatIdr(totals.transferIdr)}',
+      'Piutang Baru: ${formatIdr(totals.piutangIdr)}',
     ].join('\n');
   }
 }

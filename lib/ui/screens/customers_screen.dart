@@ -160,6 +160,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                             snapshot.config.depotName,
                             customer,
                           ),
+                          onEditCustomer: () =>
+                              _openCustomerDialog(context, existing: customer),
                         );
                       },
                     ),
@@ -333,12 +335,14 @@ class _CustomerCard extends StatelessWidget {
     required this.onReturnContainers,
     required this.onSettleDebt,
     required this.onCopyWhatsapp,
+    required this.onEditCustomer,
   });
 
   final CustomerAccount customer;
   final VoidCallback onReturnContainers;
   final VoidCallback onSettleDebt;
   final VoidCallback onCopyWhatsapp;
+  final VoidCallback onEditCustomer;
 
   @override
   Widget build(BuildContext context) {
@@ -515,6 +519,12 @@ class _CustomerCard extends StatelessWidget {
                   onPressed: onCopyWhatsapp,
                   icon: const Icon(Icons.content_copy_outlined, size: 18),
                   label: const Text('Salin Tagihan WA'),
+                ),
+                OutlinedButton.icon(
+                  key: Key('btn_edit_customer_${customer.id}'),
+                  onPressed: onEditCustomer,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Ubah Limit / Info'),
                 ),
               ],
             ),

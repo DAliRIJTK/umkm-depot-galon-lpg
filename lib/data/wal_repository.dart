@@ -7,6 +7,7 @@ import '../domain/wal_chain.dart';
 
 abstract class WalEventRepository {
   Future<List<WalEvent>> loadEvents();
+  Future<WalVerificationResult> verifyIntegrity();
   Future<void> appendEvent(WalEvent event);
   Future<void> writeCheckpoint(DepotSnapshot snapshot);
   Future<List<SyncOutboxEntry>> loadOutbox();
@@ -20,6 +21,10 @@ class InMemoryWalRepository implements WalEventRepository {
 
   @override
   Future<List<WalEvent>> loadEvents() async => List<WalEvent>.unmodifiable(_events);
+
+  @override
+  Future<WalVerificationResult> verifyIntegrity() async =>
+      WalHashChain.verifyChain(_events);
 
   @override
   Future<void> appendEvent(WalEvent event) async {
@@ -60,12 +65,50 @@ class NdjsonWalRepository implements WalEventRepository {
     if (!await _walFile.exists()) return const [];
     final lines = await _walFile.readAsLines();
     final events = <WalEvent>[];
+    var lineNum = 0;
     for (final line in lines) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
-      events.add(WalEvent.fromJson(Map<String, dynamic>.from(jsonDecode(trimmed) as Map)));
+      lineNum++;
+      try {
+        events.add(WalEvent.fromJson(Map<String, dynamic>.from(jsonDecode(trimmed) as Map)));
+      } catch (e) {
+        throw TamperException('Baris WAL #$lineNum rusak / tidak valid ($e).');
+      }
     }
     return List<WalEvent>.unmodifiable(events);
+  }
+
+  @override
+  Future<WalVerificationResult> verifyIntegrity() async {
+    if (!await _walFile.exists()) {
+      return const WalVerificationResult(
+        isValid: true,
+        totalEvents: 0,
+        tailHash: WalHashChain.genesisPrevHash,
+      );
+    }
+    final lines = await _walFile.readAsLines();
+    final events = <WalEvent>[];
+    var lineNum = 0;
+    for (final line in lines) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      lineNum++;
+      try {
+        events.add(WalEvent.fromJson(Map<String, dynamic>.from(jsonDecode(trimmed) as Map)));
+      } catch (e) {
+        final tail = events.isEmpty ? WalHashChain.genesisPrevHash : events.last.hash;
+        return WalVerificationResult(
+          isValid: false,
+          totalEvents: lineNum,
+          tailHash: tail,
+          brokenAtSeq: lineNum,
+          reason: 'Baris WAL #$lineNum tidak dapat di-parse ($e).',
+        );
+      }
+    }
+    return WalHashChain.verifyChain(events);
   }
 
   @override
@@ -82,9 +125,18 @@ class NdjsonWalRepository implements WalEventRepository {
       'schemaVersion': 1,
       'lastSeq': snapshot.lastSeq,
       'tailHash': snapshot.tailHash,
+      'config': snapshot.config.toJson(),
       'products': [for (final p in snapshot.products.values) p.toJson()],
       'customers': [for (final c in snapshot.customers.values) c.toJson()],
       'manifests': [for (final m in snapshot.manifests.values) m.toJson()],
+      'deliveries': [for (final d in snapshot.deliveries) d.toJson()],
+      'cashRecap': {
+        'tunaiIdr': snapshot.cashRecap.tunaiIdr,
+        'qrisIdr': snapshot.cashRecap.qrisIdr,
+        'transferIdr': snapshot.cashRecap.transferIdr,
+        'debtIssuedIdr': snapshot.cashRecap.debtIssuedIdr,
+        'debtSettledIdr': snapshot.cashRecap.debtSettledIdr,
+      },
     };
     final tmp = File('${_checkpointFile.path}.tmp');
     await tmp.writeAsString(jsonEncode(data), flush: true);
@@ -96,13 +148,19 @@ class NdjsonWalRepository implements WalEventRepository {
     if (!await _outboxFile.exists()) return const [];
     final lines = await _outboxFile.readAsLines();
     final map = <int, SyncOutboxEntry>{};
+    var lineNum = 0;
     for (final line in lines) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
-      final entry = SyncOutboxEntry.fromJson(
-        Map<String, dynamic>.from(jsonDecode(trimmed) as Map),
-      );
-      map[entry.eventSeq] = entry;
+      lineNum++;
+      try {
+        final entry = SyncOutboxEntry.fromJson(
+          Map<String, dynamic>.from(jsonDecode(trimmed) as Map),
+        );
+        map[entry.eventSeq] = entry;
+      } catch (e) {
+        throw TamperException('Baris SyncOutbox #$lineNum rusak ($e).');
+      }
     }
     return List<SyncOutboxEntry>.unmodifiable(map.values);
   }

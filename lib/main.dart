@@ -31,59 +31,74 @@ class TirtaGasApp extends StatefulWidget {
 
 class _TirtaGasAppState extends State<TirtaGasApp> {
   late final DepotController _controller;
+  late final bool _ownsController;
   late final Future<void> _initFuture;
+  late ThemeMode _themeMode;
 
   @override
   void initState() {
     super.initState();
     final dirPath = widget.storageDirPath ??
         '${Directory.systemTemp.path}${Platform.pathSeparator}tirtagas_local_wal';
+    _ownsController = widget.controller == null;
     _controller = widget.controller ??
         DepotController(
           repository: NdjsonWalRepository(directoryPath: dirPath),
         );
+    _themeMode = _controller.themeMode;
+    _controller.addListener(_onControllerChanged);
     _initFuture = _controller.initializeWithDemoIfEmpty();
+  }
+
+  void _onControllerChanged() {
+    if (_controller.themeMode != _themeMode && mounted) {
+      setState(() => _themeMode = _controller.themeMode);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    if (_ownsController) {
+      _controller.dispose();
+    }
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        return MaterialApp(
-          title: 'TirtaGas — Depot Galon & Pangkalan LPG',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          themeMode: _controller.themeMode,
-          home: FutureBuilder<void>(
-            future: _initFuture,
-            builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return const Scaffold(
-                  body: Center(
-                    child: CircularProgressIndicator(),
+    return MaterialApp(
+      title: 'TirtaGas — Depot Galon & Pangkalan LPG',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: _themeMode,
+      home: FutureBuilder<void>(
+        future: _initFuture,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Scaffold(
+              body: Center(
+                child: CircularProgressIndicator(),
+              ),
+            );
+          }
+          if (snap.hasError) {
+            return Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Gagal memuat ledger WAL lokal: ${snap.error}',
+                    textAlign: TextAlign.center,
                   ),
-                );
-              }
-              if (snap.hasError) {
-                return Scaffold(
-                  body: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'Gagal memuat ledger WAL lokal: ${snap.error}',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return _DepotHomeShell(controller: _controller);
-            },
-          ),
-        );
-      },
+                ),
+              ),
+            );
+          }
+          return _DepotHomeShell(controller: _controller);
+        },
+      ),
     );
   }
 }
@@ -110,7 +125,6 @@ class _DepotHomeShellState extends State<_DepotHomeShell> {
   @override
   Widget build(BuildContext context) {
     final ctrl = widget.controller;
-    final tokens = AppTheme.tokensOf(context);
     final wide = MediaQuery.sizeOf(context).width >= 600;
 
     final pages = [
@@ -120,7 +134,7 @@ class _DepotHomeShellState extends State<_DepotHomeShell> {
       AdminScreen(controller: ctrl),
     ];
 
-    final destinations = const [
+    const destinations = [
       NavigationDestination(
         icon: Icon(Icons.local_shipping_outlined),
         selectedIcon: Icon(Icons.local_shipping),
@@ -147,33 +161,41 @@ class _DepotHomeShellState extends State<_DepotHomeShell> {
       appBar: AppBar(
         title: Text(_titles[_selectedIndex]),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  if (ctrl.isAdminUnlocked) {
-                    ctrl.lockAdmin();
-                  } else {
-                    showPinUnlockDialog(context, ctrl);
-                  }
-                },
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
-                  child: Center(
-                    child: StatusBadge(
-                      label: ctrl.isAdminUnlocked ? 'Admin Aktif' : 'Kurir',
-                      background:
-                          ctrl.isAdminUnlocked ? tokens.successBg : tokens.surfaceContainer,
-                      foreground:
-                          ctrl.isAdminUnlocked ? tokens.success : tokens.mutedForeground,
-                      icon: ctrl.isAdminUnlocked ? Icons.lock_open : Icons.badge_outlined,
+          ListenableBuilder(
+            listenable: ctrl,
+            builder: (context, _) {
+              final tokens = AppTheme.tokensOf(context);
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () {
+                    if (ctrl.isAdminUnlocked) {
+                      ctrl.lockAdmin();
+                    } else {
+                      showPinUnlockDialog(context, ctrl);
+                    }
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    child: Center(
+                      child: StatusBadge(
+                        label: ctrl.isAdminUnlocked ? 'Admin Aktif' : 'Kurir',
+                        background: ctrl.isAdminUnlocked
+                            ? tokens.successBg
+                            : tokens.surfaceContainer,
+                        foreground: ctrl.isAdminUnlocked
+                            ? tokens.success
+                            : tokens.mutedForeground,
+                        icon: ctrl.isAdminUnlocked
+                            ? Icons.lock_open
+                            : Icons.badge_outlined,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ],
       ),

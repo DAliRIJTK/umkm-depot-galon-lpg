@@ -19,6 +19,7 @@ class LedgerProjector {
       WalEventType.depotInitialized => _applyDepotInitialized(event),
       WalEventType.stockAssetAdded => _applyStockAssetAdded(current, event),
       WalEventType.refillProduced => _applyRefillProduced(current, event),
+      WalEventType.productPriceUpdated => _applyProductPriceUpdated(current, event),
       WalEventType.customerUpserted => _applyCustomerUpserted(current, event),
       WalEventType.manifestCreated => _applyManifestCreated(current, event),
       WalEventType.manifestDispatched => _applyManifestDispatched(current, event),
@@ -65,6 +66,33 @@ class LedgerProjector {
     );
     return current.copyWith(
       products: {...current.products, code: updated},
+    );
+  }
+
+  static DepotSnapshot _applyProductPriceUpdated(DepotSnapshot current, WalEvent event) {
+    final p = event.payload;
+    final code = ProductCode.fromCode(p['productCode'] as String);
+    final refillPriceIdr = (p['refillPriceIdr'] as num).toInt();
+    final bundlePriceIdr = (p['bundlePriceIdr'] as num).toInt();
+    final emptyDepositIdr = (p['emptyDepositIdr'] as num).toInt();
+    if (refillPriceIdr <= 0 || bundlePriceIdr <= 0 || emptyDepositIdr < 0) {
+      throw const ValidationException(
+        'Harga isi ulang & perdana harus > 0, deposit wadah >= 0.',
+      );
+    }
+    final product = current.products[code];
+    if (product == null) {
+      throw ValidationException('Produk ${code.code} tidak ditemukan.');
+    }
+    return current.copyWith(
+      products: {
+        ...current.products,
+        code: product.copyWith(
+          refillPriceIdr: refillPriceIdr,
+          bundlePriceIdr: bundlePriceIdr,
+          emptyDepositIdr: emptyDepositIdr,
+        ),
+      },
     );
   }
 
@@ -200,8 +228,15 @@ class LedgerProjector {
     if (saleMode == SaleMode.beliPerdana && emptyReturnedQty != 0) {
       throw const ValidationException('Mode Beli Perdana tidak menerima wadah kosong tukaran.');
     }
-    if (saleMode != SaleMode.beliPerdana && emptyReturnedQty > qty) {
-      throw const ValidationException('Wadah kosong kembali tidak boleh melebihi jumlah isi dibeli.');
+    if (saleMode == SaleMode.refillTukar && emptyReturnedQty != qty) {
+      throw const ValidationException(
+        'Mode Isi Ulang Tukar wajib mengembalikan wadah kosong sama dengan jumlah isi (atau pilih Pinjam Wadah).',
+      );
+    }
+    if (saleMode == SaleMode.pinjamWadah && emptyReturnedQty >= qty) {
+      throw const ValidationException(
+        'Mode Pinjam Wadah hanya digunakan jika wadah kosong kembali lebih sedikit dari qty isi.',
+      );
     }
 
     final manifest = current.manifests[manifestId];
@@ -225,7 +260,8 @@ class LedgerProjector {
     final product = current.products[productCode]!;
 
     final unreturnedQty = saleMode == SaleMode.beliPerdana ? 0 : (qty - emptyReturnedQty);
-    if (unreturnedQty > 0 && customer.creditLimitIdr <= 0) {
+    if ((saleMode == SaleMode.pinjamWadah || unreturnedQty > 0) &&
+        customer.creditLimitIdr <= 0) {
       throw ConflictException(
         'Pelanggan ${customer.name} (limit Rp 0) wajib menukar seluruh wadah kosong tanpa pinjam.',
       );
@@ -451,21 +487,10 @@ class LedgerProjector {
       }
     }
 
-    var expectedCash = 0;
-    var expectedQris = 0;
-    var expectedTransfer = 0;
-    for (final order in current.ordersForManifest(id)) {
-      switch (order.paymentMethod) {
-        case PaymentMethod.tunai:
-          expectedCash += order.paidIdr;
-        case PaymentMethod.qris:
-          expectedQris += order.paidIdr;
-        case PaymentMethod.transfer:
-          expectedTransfer += order.paidIdr;
-        case PaymentMethod.piutang:
-          break;
-      }
-    }
+    final totals = summarizeOrderPayments(current.ordersForManifest(id));
+    final expectedCash = totals.tunaiIdr;
+    final expectedQris = totals.qrisIdr;
+    final expectedTransfer = totals.transferIdr;
 
     if (reportedCash != expectedCash ||
         reportedQris != expectedQris ||

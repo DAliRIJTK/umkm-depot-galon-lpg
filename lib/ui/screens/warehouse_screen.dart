@@ -36,6 +36,7 @@ class WarehouseScreen extends StatelessWidget {
                   loanedTotal: snapshot.loanedAtCustomersOf(prod.code),
                   onRefill: () => _handleRefill(context, prod),
                   onAddAsset: () => _handleAddAsset(context, prod),
+                  onEditPrice: () => _handleEditPrice(context, prod),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -43,6 +44,25 @@ class WarehouseScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  Future<void> _handleEditPrice(
+    BuildContext context,
+    ContainerProduct product,
+  ) async {
+    final unlocked = await showPinUnlockDialog(context, controller);
+    if (!unlocked || !context.mounted) return;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => _EditPriceDialog(
+        controller: controller,
+        product: product,
+      ),
+    );
+    if (updated == true && context.mounted) {
+      showFeedbackSnack(context, 'Harga ${product.name} berhasil diperbarui.');
+    }
   }
 
   Future<void> _handleRefill(
@@ -158,6 +178,7 @@ class _ProductWarehouseCard extends StatelessWidget {
     required this.loanedTotal,
     required this.onRefill,
     required this.onAddAsset,
+    required this.onEditPrice,
   });
 
   final ContainerProduct product;
@@ -165,6 +186,7 @@ class _ProductWarehouseCard extends StatelessWidget {
   final int loanedTotal;
   final VoidCallback onRefill;
   final VoidCallback onAddAsset;
+  final VoidCallback onEditPrice;
 
   @override
   Widget build(BuildContext context) {
@@ -257,6 +279,12 @@ class _ProductWarehouseCard extends StatelessWidget {
                   onPressed: onAddAsset,
                   icon: const Icon(Icons.add_box_outlined, size: 18),
                   label: const Text('Tambah Aset Wadah'),
+                ),
+                OutlinedButton.icon(
+                  key: Key('btn_edit_price_${product.code.code}'),
+                  onPressed: onEditPrice,
+                  icon: const Icon(Icons.sell_outlined, size: 18),
+                  label: const Text('Ubah Harga'),
                 ),
               ],
             ),
@@ -490,6 +518,120 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
           key: const Key('add_asset_submit_button'),
           onPressed: _submitting ? null : _submit,
           child: const Text('Tambah Aset'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditPriceDialog extends StatefulWidget {
+  const _EditPriceDialog({
+    required this.controller,
+    required this.product,
+  });
+
+  final DepotController controller;
+  final ContainerProduct product;
+
+  @override
+  State<_EditPriceDialog> createState() => _EditPriceDialogState();
+}
+
+class _EditPriceDialogState extends State<_EditPriceDialog> {
+  late final TextEditingController _refillCtrl;
+  late final TextEditingController _bundleCtrl;
+  late final TextEditingController _depositCtrl;
+  String? _errorText;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refillCtrl = TextEditingController(text: '${widget.product.refillPriceIdr}');
+    _bundleCtrl = TextEditingController(text: '${widget.product.bundlePriceIdr}');
+    _depositCtrl = TextEditingController(text: '${widget.product.emptyDepositIdr}');
+  }
+
+  @override
+  void dispose() {
+    _refillCtrl.dispose();
+    _bundleCtrl.dispose();
+    _depositCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final refill = int.tryParse(_refillCtrl.text.trim()) ?? -1;
+    final bundle = int.tryParse(_bundleCtrl.text.trim()) ?? -1;
+    final deposit = int.tryParse(_depositCtrl.text.trim()) ?? -1;
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.controller.updateProductPricing(
+        productCode: widget.product.code,
+        refillPriceIdr: refill,
+        bundlePriceIdr: bundle,
+        emptyDepositIdr: deposit,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on DomainException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = e.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Ubah Harga — ${widget.product.name}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const Key('edit_refill_price_input'),
+              controller: _refillCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Harga Isi Ulang (Rp)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('edit_bundle_price_input'),
+              controller: _bundleCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Harga Perdana + Wadah (Rp)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('edit_deposit_price_input'),
+              controller: _depositCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: 'Nilai Deposit Wadah (Rp)',
+                errorText: _errorText,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          key: const Key('edit_price_submit_button'),
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Simpan Harga'),
         ),
       ],
     );
